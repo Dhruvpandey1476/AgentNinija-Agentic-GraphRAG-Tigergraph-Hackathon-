@@ -107,8 +107,8 @@
   <text x="752" y="440" class="t" font-size="12">triage → VERIFY → repair / decompose → answer</text>
   <text x="752" y="459" class="lbl">Re-decides its next move after every step.</text>
   <text x="752" y="478" class="lbl">Verifies its own query is GROUNDED in the</text>
-  <text x="752" y="493" class="lbl">question, then repairs it for free. +13 pts</text>
-  <text x="752" y="508" class="lbl">over the fixed pipeline; 71% escalation rate.</text>
+  <text x="752" y="493" class="lbl">question, then repairs it for free. 0.96 vs</text>
+  <text x="752" y="508" class="lbl">0.37 for the fixed pipeline, on fewer tokens.</text>
 
   <!-- ============ AGENT LOOP ============ -->
   <text x="32" y="558" class="sec">PIPELINE 3 — THE LOOP</text>
@@ -126,8 +126,8 @@
 
   <rect x="436" y="592" width="196" height="62" class="box2"/>
   <text x="448" y="613" class="t" font-size="12">Deterministic repair</text>
-  <text x="448" y="630" class="lbl">resolve_slot · decompose</text>
-  <text x="448" y="645" class="lbl">repair_literal · relax — free</text>
+  <text x="448" y="630" class="lbl">resolve_slot · decompose · repair_shape</text>
+  <text x="448" y="645" class="lbl">repair_literal · replan_structural — free</text>
 
   <rect x="656" y="592" width="196" height="62" class="box2"/>
   <text x="668" y="613" class="t" font-size="12">LLM plan → act loop</text>
