@@ -11,9 +11,3 @@
 // error. The benchmark dashboard needs none of this: it reads JSON files that
 // ship beside it.
 window.API_BASE = "";
-
-// This copy is the statically hosted mirror (GitHub Pages). The benchmark
-// dashboard is fully functional here — it only reads the JSON beside it. The
-// live-query page needs a running backend: set API_BASE above to a deployed
-// server (see DEPLOY.md), or run `python server.py` locally and use
-// http://localhost:5000 instead.

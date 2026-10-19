@@ -239,6 +239,27 @@ $("#q").addEventListener("keydown", e => {
         restart the server to query the live graph.</div>`;
     }
   }catch(e){
+    // No backend reachable. On a statically hosted copy that is the expected
+    // state, not a fault: the benchmark dashboard beside this page is the
+    // live artifact and needs no API at all. The old message told the reader
+    // to open localhost:5000, which is no help to someone who just opened a
+    // deployed URL, so say what this page actually is and where to go.
+    const staticHost = !API_BASE && location.protocol.startsWith("http")
+                       && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    if(staticHost){
+      $("#meta").innerHTML = `this page is the <b>live query UI</b>, and it needs a running backend `
+        + `(TigerGraph + an LLM). None is configured for this deployment.`;
+      $("#banner").innerHTML = `<div class="banner">
+        <b>Static deployment — no query backend.</b><br>
+        The <a href="index.html">benchmark dashboard</a> is fully working here: it reads the
+        published run data and needs no server. To run live queries, start the API locally
+        with <code>python server.py</code> and open <code>http://localhost:5000</code>, or
+        deploy it and set <code>window.API_BASE</code> in <code>dashboard/config.js</code>
+        (see <code>DEPLOY.md</code>).</div>`;
+      $("#go").disabled = true;
+      $("#go").textContent = "No backend";
+      return;
+    }
     $("#meta").innerHTML = `<span style="color:var(--bad)">backend not ready: ${esc(e.message)}</span>`;
   }
 
