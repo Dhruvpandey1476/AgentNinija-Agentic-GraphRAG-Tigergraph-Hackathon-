@@ -279,22 +279,30 @@ question never names, and misreads numeric thresholds. GraphRAG accepts those
 queries and returns confidently wrong answers. The agent's grounding check
 catches them.
 
-The sharpest single number is `aggregation`: **0.62 → 0.91 for two extra
+The sharpest single number is `aggregation`: **0.62 → 1.00 for two extra
 tokens**. The planner compiles "more than 41 competitors" as
 `min_competitors: 42`; the grounding check notices 42 is not a number the
 question contains, and a deterministic repair substitutes the one that is. No
 LLM call, no reasoning — a rule, applied to a diagnostic.
 
-`lookup` runs the other way: **RAG 0.79 against the graph pipelines' 0.37 and
-0.44**. Single-document fact retrieval is what vector search is for, and our
-planner fumbles exact title resolution. That result bounds the claim honestly —
-graph structure helps with counting, chronology and comparison, not with
-finding one fact in one document.
+`multi_hop` is the largest gain and it costs *less*: **0.11 → 0.96 while
+spending 86 fewer tokens a question**. These questions identify their event by
+venue and date rather than by name, so the compiled title query matches nothing
+and the fixed pipeline answers from whatever evidence is lying around. The
+repair re-issues it as a venue+date lookup with both filters copied out of the
+question — which ends the run several steps earlier than flailing does.
 
-`superlative` shows the agent adding nothing at all (0.10 both). When a planner
-failure produces a *plausible* query — an argmax over the wrong set — there is
-no diagnostic for the grounding check to fire on, so there is nothing to
-repair. That is the boundary of the technique.
+`lookup` is where the fixed pipeline is worst and the check matters most: RAG
+0.79, GraphRAG **0.26**, agent **0.95**. "How many nations competed in
+<one event>" reads an attribute off a single vertex, but the compiler emits an
+aggregation and counts the events in the discipline instead — a plausible
+number for a different question. Answer-shape grounding rejects it and the
+repair re-issues it as the attribute read it should have been.
+
+`superlative` shows the agent adding nothing at all (1.00 both). Once the
+compiler emits the right query type, these resolve on the first attempt and
+there is nothing to repair. That boundary is worth stating: the technique pays
+where a compiler is wrong in a checkable way, and nowhere else.
 
 ### 6b. The stress set, because the provided set has a ceiling
 
@@ -313,8 +321,8 @@ reproducible. Ambiguous cases (tied superlatives) are skipped rather than
 labelled, because an ambiguous question cannot be graded.
 
 Measured fairly — every pipeline compiling with the same LLM — fixed GraphRAG
-scores **0.100** against the agent's **0.450**, and is *more* expensive per
-correct answer (9,229 tokens vs 6,950). With the regex planner alone it scores
+scores **0.183** against the agent's **0.483**, and is slightly *more* expensive
+per correct answer (5,936 tokens vs 5,912). With the regex planner alone it scores
 **0/60**. The few it gets come from the planner guessing the
 unstated value correctly — luck, not capability, and the grounding check flags
 exactly those queries as ungrounded. This is not a tuning gap to be closed with

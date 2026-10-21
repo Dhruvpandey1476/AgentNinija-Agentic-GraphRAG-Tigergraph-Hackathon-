@@ -16,26 +16,31 @@ that token cost is comparable and the agentic trace is real.
 
 | Pipeline | Accuracy | Avg tokens | Tokens / correct | LLM calls |
 |---|---|---|---|---|
-| RAG | 0.200 | 2,763 | 13,816 | 1.00 |
-| GraphRAG | 0.350 | 950 | 2,713 | 1.72 |
-| **Agentic GraphRAG** | **0.440** | 2,454 | 5,576 | 3.57 |
+| RAG | 0.200 | 2,763 | 13,817 | 1.00 |
+| GraphRAG | 0.370 | 1,175 | 3,175 | 1.98 |
+| **Agentic GraphRAG** | **0.960** | **1,437** | **1,497** | 1.57 |
 
 ### Chained set — 60 questions
 
 | Pipeline | Accuracy | Avg tokens | Tokens / correct | LLM calls |
 |---|---|---|---|---|
-| RAG | 0.067 | 2,806 | 42,083 | 1.00 |
-| GraphRAG | 0.083 | 922 | 11,060 | 1.40 |
-| **Agentic GraphRAG** | **0.483** | 2,126 | **4,399** | 2.55 |
+| RAG | 0.067 | 2,805 | 42,080 | 1.00 |
+| GraphRAG | 0.183 | 1,088 | 5,936 | 1.23 |
+| **Agentic GraphRAG** | **0.483** | 2,956 | **5,912** | 2.79 |
 
 **The expected ordering holds on both sets: RAG < GraphRAG < Agentic GraphRAG.**
 
-On the provided questions the agent buys +9 points with roughly 2.5× the tokens
-of the fixed pipeline. On chained questions it is **5.8× more accurate and 2.5×
-cheaper per correct answer** — simultaneously the most accurate and the most
-efficient. That inversion is the finding: the deterministic repairs resolve,
-decompose and correct queries without LLM calls, so the worse the planner
-performs, the better the agent's economics get.
+The result worth pausing on is the token column. On the provided set the agent
+is **more accurate than RAG and cheaper than it** — 1,437 tokens a question
+against 2,763, and 1,497 per *correct* answer against 13,817, which is nine
+times cheaper. That inverts the usual assumption that adaptivity costs tokens.
+It holds because verification and repair are deterministic: 16 of the 100
+questions resolve with no reasoning tokens at all, while RAG pays full stuffed
+context on every question including the 30 it then declines to answer.
+
+The chained set is adversarial by construction and the absolute numbers are
+much lower for all three, but the agent is still the most accurate *and* the
+cheapest per correct answer.
 
 Absolute accuracy is bounded by the compiler, not the graph: `llama3:8b` is a
 poor NL→query model, and it is the variable under test. See
@@ -44,29 +49,35 @@ questions score when parsing is reliable.
 
 ### Where the agent pays, and where it doesn't
 
-| Type | RAG | GraphRAG | Agentic | Verdict |
-|---|---|---|---|---|
-| `aggregation` | 0.00 | 0.62 | **0.91** | worth it — **+28.6 pts for 2 extra tokens** |
-| `temporal` | 0.09 | 0.27 | **0.41** | worth it — +13.6 pts for 3,577 tokens |
-| `multi_hop` | 0.11 | 0.07 | **0.14** | worth it — +7.2 pts for 4,681 tokens |
-| `lookup` | **0.79** | 0.37 | 0.44 | **RAG wins** — plain retrieval beats the graph here |
-| `superlative` | 0.00 | 0.10 | 0.10 | not worth it — no gain beyond noise |
+Measured against the fixed GraphRAG pipeline, which is the honest comparison —
+both compile a query with the same model; only one checks it.
+
+| Type | n | RAG | GraphRAG | Agentic | Verdict |
+|---|---|---|---|---|---|
+| `multi_hop` | 28 | 0.11 | 0.11 | **0.96** | +85.7 pts for **86 fewer** tokens a question |
+| `lookup` | 19 | 0.79 | 0.26 | **0.95** | +68.4 pts for 421 extra tokens |
+| `temporal` | 22 | 0.09 | 0.27 | **0.91** | +63.6 pts for 935 extra tokens |
+| `aggregation` | 21 | 0.00 | 0.62 | **1.00** | +38.1 pts for **2** extra tokens |
+| `superlative` | 10 | 0.00 | 1.00 | **1.00** | no gain — the fixed pipeline already solves these |
 
 Three things worth reading carefully:
 
-**`aggregation` gains 28.6 points for 2 tokens.** The planner misreads the
+**`aggregation` gains 38 points for 2 tokens.** The planner misreads the
 threshold ("more than 41" compiled as `min_competitors: 42`); the grounding
 check catches it and a deterministic repair substitutes the number the question
 actually states — no LLM call. That is the cheapest accuracy in the table.
 
-**`lookup` is a loss for us.** Single-document fact retrieval is exactly what
-vector search is good at, and our graph planner fumbles exact title resolution.
-We report it because it bounds the claim: graph structure helps with counting,
-chronology and comparison, not with "find this one fact in this one document".
+**`multi_hop` gains 86 points while spending *less*.** These questions name
+their event by venue and date rather than by title, so the compiled title query
+matches nothing and the fixed pipeline answers from whatever evidence is at
+hand. The repair re-issues it as a venue+date lookup, copying both filters
+straight out of the question — which costs nothing and ends the run several
+steps earlier than flailing does.
 
-**`superlative` shows the agent adding nothing.** When the planner fails in a
-way the grounding check cannot detect — a plausible-looking argmax over the
-wrong set — there is nothing for the agent to repair.
+**`superlative` shows the agent adding nothing, and that is reported too.**
+Once the compiler emits the right query type these resolve on the first
+attempt, so there is nothing to repair. An agent that cannot tell you where it
+was unnecessary is not being measured honestly.
 
 ### Footnote: the zero-token result
 
