@@ -39,7 +39,7 @@ Seasons are "Summer" / "Winter". LA 2028 = 2028 Summer; Paris 2024 = 2024 Summer
 
 ## Status
 - "answered": every part of the question is established by the corpus.
-- "partial": some requested parts are established, others are not (say exactly which are missing; e.g. one requested year has no document).
+- "partial": some requested parts are established, others are not (say exactly which are missing; e.g. one requested year has no document, or the question asks what is confirmed/official and the corpus confirms nothing while other accounts exist). A question asking for a value the corpus leaves unestablished is not "answered" just because you can explain why it is missing; a yes/no judgement question (e.g. "does X prove Y?") that the evidence settles is "answered".
 - "not_in_corpus": the corpus does not establish the core fact asked for. Then "answer" is null.
 
 ## Output
@@ -47,8 +47,9 @@ Each response is ONE JSON object, either
   {{"plan": "<one or two sentences>", "actions": [{{"tool": "<name>", "args": {{...}}}}, ...]}}
 or, when done,
   {{"final": {{"status": "answered|partial|not_in_corpus", "answer": <string, number, list or object; null if not_in_corpus>, "explanation": "<2-4 sentences: how the answer was reached, which sources were trusted and why, what is missing>", "citations": ["<doc_id>", ...]}}}}
-Answer rules: give the complete answer the question asks for (every list item, the count AND the names, the year AND the medal). Use structured JSON for lists/tables (e.g. [{{"year": 2016, "gold": "..."}}] or {{"rows": [...], "max_year": ..., "min_year": ...}}). For partial answers use {{"found": ..., "not_in_corpus": [...]}}. For "why"/explain questions answer in plain prose with the specific facts (names, times, figures). Do not add items you are not sure of: wrong extra items lower the score.
-Citations: only doc_ids that appear in tool results and directly support the answer (the documents holding each fact; for conflicting-source questions, the records you weighed).
+Answer rules: copy names exactly as the tools return them (full event names such as "Women's 63 kg", not "63 kg"; athletes' full names; NOC codes). Give the complete answer the question asks for (every list item, the count AND the names, the year AND the medal). Use structured JSON for lists/tables (e.g. [{{"year": 2016, "gold": "..."}}] or {{"rows": [...], "max_year": ..., "min_year": ...}}). For partial answers use {{"found": ..., "not_in_corpus": [...]}}. For "why"/explain questions answer in plain prose with the specific facts (names, times, figures). Do not add items you are not sure of: wrong extra items lower the score.
+The "answer" field is scored on its own, so it must contain every key fact, including the companion figures the deciding record states with the asked one (e.g. nations alongside competitors, NOC alongside athlete, effective time alongside the result); never put a bare true/false or yes/no there. For yes/no or "does X establish Y" questions, write prose starting "Yes." or "No." followed by the deciding facts (what the authoritative record says, its date/time, what the other source repeated and why it does not count).
+Citations: only doc_ids that appear in tool results and directly support the answer: the documents holding each fact and, for conflicting-source questions, every record you weighed (the authoritative one, the superseded/provisional ones it replaces, and the event article).
 """
 
 

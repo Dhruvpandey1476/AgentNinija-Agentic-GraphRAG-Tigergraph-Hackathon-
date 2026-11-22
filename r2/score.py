@@ -28,7 +28,8 @@ def norm(s):
     s = fold(str(s))
     s = s.replace("×", "x")
     s = re.sub(r"[^a-z0-9.+]+", " ", s)
-    return " " + " ".join(s.split()) + " "
+    # keep decimal points ('9.784') but not sentence full stops ('Velodrome.')
+    return " " + " ".join(t.strip(".") for t in s.split() if t.strip(".")) + " "
 
 
 def facts(gold):

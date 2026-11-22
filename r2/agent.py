@@ -222,6 +222,9 @@ class Agent:
         if status not in VALID_STATUS:
             status = "partial" if final.get("answer") not in (None, "", [], {}) else "not_in_corpus"
         answer = final.get("answer")
+        if isinstance(answer, bool):
+            # a bare true/false loses the facts that justify it
+            answer = ("Yes. " if answer else "No. ") + str(final.get("explanation", "")).strip()
         if status == "not_in_corpus":
             answer = None
         cites = []
