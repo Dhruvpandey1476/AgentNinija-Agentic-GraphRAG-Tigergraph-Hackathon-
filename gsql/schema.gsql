@@ -1,0 +1,63 @@
+// =====================================================================
+// Round 2 graph schema. Installed by build.sh (python -m r2.build).
+// __GRAPH__ is replaced with TG_GRAPH at install time.
+//
+// Types are LOCAL to the graph (added by a schema-change job) so they can
+// never collide with global types of another graph in the same workspace.
+// =====================================================================
+CREATE GRAPH __GRAPH__ ()
+USE GRAPH __GRAPH__
+CREATE SCHEMA_CHANGE JOB r2_schema FOR GRAPH __GRAPH__ {
+    // ---- documents and full-text index ----------------------------------
+    ADD VERTEX Document (PRIMARY_ID doc_id STRING, title STRING, doc_kind STRING, synthetic BOOL,
+        n_tokens INT, text STRING) WITH primary_id_as_attribute="true";
+    ADD VERTEX Token (PRIMARY_ID token STRING, df INT) WITH primary_id_as_attribute="true";
+    // ---- Olympic layer ----------------------------------------------------
+    ADD VERTEX Games (PRIMARY_ID games_id STRING, year INT, season STRING, edition_index INT)
+        WITH primary_id_as_attribute="true";
+    ADD VERTEX Sport (PRIMARY_ID sport_key STRING, name STRING) WITH primary_id_as_attribute="true";
+    ADD VERTEX EventSeries (PRIMARY_ID series_key STRING, sport_key STRING, season STRING, label STRING,
+        n_editions INT) WITH primary_id_as_attribute="true";
+    ADD VERTEX Event (PRIMARY_ID doc_id STRING, title STRING, sport STRING, sport_key STRING,
+        event_name STRING, event_key STRING, gender STRING, team_event BOOL, games_id STRING, year INT,
+        season STRING, venue STRING, date_text STRING, competitors INT, nations INT, teams INT,
+        win_value STRING, gold STRING, silver STRING, bronze STRING,
+        gold_key STRING, silver_key STRING, bronze_key STRING, series_key STRING, synthetic BOOL)
+        WITH primary_id_as_attribute="true";
+    ADD VERTEX Athlete (PRIMARY_ID athlete_id STRING, name STRING) WITH primary_id_as_attribute="true";
+    ADD VERTEX Noc (PRIMARY_ID code STRING) WITH primary_id_as_attribute="true";
+    // ---- LA 2028 source records -------------------------------------------
+    ADD VERTEX SourceRecord (PRIMARY_ID doc_id STRING, title STRING, source STRING,
+        published_local STRING, published_utc STRING, authority_rank INT, authority STRING,
+        caution_flags STRING, content STRING) WITH primary_id_as_attribute="true";
+    // ---- films and politicians ----------------------------------------------
+    ADD VERTEX Film (PRIMARY_ID doc_id STRING, title STRING, title_key STRING, year INT,
+        director STRING, director_key STRING, budget_raw STRING, gross_raw STRING, budget DOUBLE,
+        gross DOUBLE, currency STRING, gross_to_budget DOUBLE, starring STRING, country STRING)
+        WITH primary_id_as_attribute="true";
+    ADD VERTEX Person (PRIMARY_ID person_id STRING, name STRING) WITH primary_id_as_attribute="true";
+    ADD VERTEX OfficeTerm (PRIMARY_ID term_id STRING, doc_id STRING, holder STRING, holder_key STRING,
+        office STRING, office_key STRING, slot INT, term_start STRING, term_end STRING, start_year INT,
+        end_year INT, duration STRING, predecessor STRING, successor STRING, extra STRING)
+        WITH primary_id_as_attribute="true";
+    // ---- edges ----------------------------------------------------------------
+    ADD UNDIRECTED EDGE HAS_TOKEN (FROM Document, TO Token, tf INT);
+    ADD UNDIRECTED EDGE DESCRIBES (FROM Document, TO Event | FROM Document, TO Film |
+        FROM Document, TO OfficeTerm | FROM Document, TO SourceRecord);
+    ADD DIRECTED EDGE NEXT_EDITION (FROM Games, TO Games) WITH REVERSE_EDGE="PREV_EDITION";
+    ADD DIRECTED EDGE NEXT_GAMES (FROM Games, TO Games) WITH REVERSE_EDGE="PREV_GAMES";
+    ADD UNDIRECTED EDGE AT_GAMES (FROM Event, TO Games);
+    ADD UNDIRECTED EDGE OF_SPORT (FROM Event, TO Sport);
+    ADD UNDIRECTED EDGE IN_SERIES (FROM Event, TO EventSeries);
+    ADD UNDIRECTED EDGE WON (FROM Athlete, TO Event, medal STRING, noc STRING, year INT);
+    ADD UNDIRECTED EDGE COMPETED (FROM Athlete, TO Event, place STRING, noc STRING, mark STRING);
+    ADD UNDIRECTED EDGE MEDAL_FOR (FROM Event, TO Noc, medal STRING, winner STRING);
+    ADD UNDIRECTED EDGE REPORTS_ON (FROM SourceRecord, TO Event);
+    ADD UNDIRECTED EDGE MENTIONS (FROM SourceRecord, TO Athlete);
+    ADD UNDIRECTED EDGE DIRECTOR_OF (FROM Person, TO Film);
+    ADD UNDIRECTED EDGE HELD (FROM Person, TO OfficeTerm);
+    ADD UNDIRECTED EDGE PRECEDED_BY (FROM OfficeTerm, TO Person);
+    ADD UNDIRECTED EDGE SUCCEEDED_BY (FROM OfficeTerm, TO Person);
+}
+RUN SCHEMA_CHANGE JOB r2_schema
+DROP JOB r2_schema

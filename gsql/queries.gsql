@@ -1,0 +1,236 @@
+// =====================================================================
+// Installed queries the agent calls at answer time. Every agent tool that
+// touches data goes through one of these (see r2/tools.py), and every call
+// is written to logs/tigergraph_queries.jsonl with a timestamp.
+// Empty string / 0 parameters mean "no filter".
+// =====================================================================
+USE GRAPH __GRAPH__
+
+// ---- Olympic events ---------------------------------------------------
+
+// Events filtered by sport / Games / gender.
+CREATE QUERY events_by(STRING sport_key = "", INT yr = 0, STRING season = "", STRING gender = "")
+FOR GRAPH __GRAPH__ {
+  A = {Event.*};
+  R = SELECT e FROM A:e
+      WHERE (sport_key == "" OR e.sport_key == sport_key) AND (yr == 0 OR e.year == yr)
+        AND (season == "" OR e.season == season) AND (gender == "" OR e.gender == gender);
+  PRINT R;
+}
+
+// Every edition of one event series (e.g. Summer / athletics / women 800 m),
+// walked over IN_SERIES. This is how trends across Games are answered.
+CREATE QUERY series_events(SET<STRING> series_keys) FOR GRAPH __GRAPH__ {
+  S = to_vertex_set(series_keys, "EventSeries");
+  R = SELECT e FROM S:s -(IN_SERIES:x)-> Event:e;
+  PRINT R;
+}
+
+// Series that exist for a sport, so a described event can be resolved to one.
+CREATE QUERY series_list(STRING sport_key = "", STRING season = "") FOR GRAPH __GRAPH__ {
+  A = {EventSeries.*};
+  R = SELECT s FROM A:s
+      WHERE (sport_key == "" OR s.sport_key == sport_key) AND (season == "" OR s.season == season);
+  PRINT R;
+}
+
+// Medal counts by NOC over a filtered set of events (Event -MEDAL_FOR-> Noc).
+CREATE QUERY medal_table(STRING sport_key = "", INT yr = 0, STRING season = "", STRING medal = "gold")
+FOR GRAPH __GRAPH__ {
+  SumAccum<INT> @cnt;
+  SetAccum<STRING> @events;
+  SumAccum<INT> @@scanned;
+  A = {Event.*};
+  E = SELECT e FROM A:e
+      WHERE (sport_key == "" OR e.sport_key == sport_key) AND (yr == 0 OR e.year == yr)
+        AND (season == "" OR e.season == season)
+      ACCUM @@scanned += 1;
+  N = SELECT n FROM E:e -(MEDAL_FOR:m)-> Noc:n
+      WHERE medal == "" OR m.medal == medal
+      ACCUM n.@cnt += 1,
+            n.@events += (m.medal + " | " + e.event_name + " | " + m.winner + " | " + e.doc_id);
+  PRINT @@scanned AS events_scanned;
+  PRINT N[N.code, N.@cnt AS medals, N.@events AS events];
+}
+
+// Athletes with at least min_count medals of a colour, over filtered events.
+CREATE QUERY top_athletes(INT yr = 0, STRING season = "", STRING sport_key = "", STRING medal = "gold",
+                          INT min_count = 2) FOR GRAPH __GRAPH__ {
+  SumAccum<INT> @cnt;
+  SetAccum<STRING> @events;
+  A = {Event.*};
+  E = SELECT e FROM A:e
+      WHERE (sport_key == "" OR e.sport_key == sport_key) AND (yr == 0 OR e.year == yr)
+        AND (season == "" OR e.season == season);
+  P = SELECT a FROM E:e -(WON:w)-> Athlete:a
+      WHERE medal == "" OR w.medal == medal
+      ACCUM a.@cnt += 1,
+            a.@events += (w.medal + " | " + e.sport + " | " + e.event_name + " | " + to_string(e.year)
+                          + " | " + w.noc + " | " + e.doc_id);
+  P = SELECT a FROM P:a WHERE a.@cnt >= min_count;
+  PRINT P[P.name, P.@cnt AS medals, P.@events AS events];
+}
+
+// Athletes who won the SAME event series (gold) at >= min_wins Games:
+// Athlete -WON(gold)-> Event -IN_SERIES-> EventSeries, grouped per series.
+CREATE QUERY repeat_champions(STRING sport_key = "", STRING season = "", INT min_wins = 2)
+FOR GRAPH __GRAPH__ {
+  MapAccum<STRING, SetAccum<INT>> @wins;
+  MapAccum<STRING, SetAccum<STRING>> @docs;
+  SetAccum<STRING> @repeats;
+  A = {Event.*};
+  E = SELECT e FROM A:e
+      WHERE (sport_key == "" OR e.sport_key == sport_key) AND (season == "" OR e.season == season);
+  P = SELECT a FROM E:e -(WON:w)-> Athlete:a
+      WHERE w.medal == "gold"
+      ACCUM a.@wins += (e.sport + " | " + e.event_name + " | " + e.season -> e.year),
+            a.@docs += (e.sport + " | " + e.event_name + " | " + e.season -> e.doc_id);
+  P = SELECT a FROM P:a
+      POST-ACCUM
+        FOREACH (k, v) IN a.@wins DO
+          IF v.size() >= min_wins THEN a.@repeats += k END
+        END
+      HAVING a.@repeats.size() > 0;
+  PRINT P[P.name, P.@repeats AS events, P.@wins AS years, P.@docs AS docs];
+}
+
+// The Games immediately before / after an edition, same season and overall.
+CREATE QUERY games_neighbors(INT yr, STRING season) FOR GRAPH __GRAPH__ {
+  A = {Games.*};
+  G0 = SELECT g FROM A:g WHERE g.year == yr AND g.season == season;
+  NextSame = SELECT t FROM G0:g -(NEXT_EDITION:x)-> Games:t;
+  PrevSame = SELECT t FROM G0:g -(PREV_EDITION:x)-> Games:t;
+  NextAny = SELECT t FROM G0:g -(NEXT_GAMES:x)-> Games:t;
+  PrevAny = SELECT t FROM G0:g -(PREV_GAMES:x)-> Games:t;
+  PRINT G0 AS edition, NextSame AS next_same_season, PrevSame AS prev_same_season,
+        NextAny AS next_any_season, PrevAny AS prev_any_season;
+}
+
+// ---- athletes -------------------------------------------------------------
+
+// Find athletes by (folded) name pattern, plus team events whose medal string
+// contains the name (team strings in the corpus have no separators).
+CREATE QUERY athlete_search(STRING name_pattern, STRING compact_pattern) FOR GRAPH __GRAPH__ {
+  SumAccum<INT> @n_medals;
+  A = {Athlete.*};
+  Q = SELECT a FROM A:a WHERE a.athlete_id LIKE name_pattern;
+  X = SELECT e FROM Q:a -(WON:w)-> Event:e ACCUM a.@n_medals += 1;
+  B = {Event.*};
+  T = SELECT e FROM B:e
+      WHERE e.team_event AND (e.gold_key LIKE compact_pattern OR e.silver_key LIKE compact_pattern
+                              OR e.bronze_key LIKE compact_pattern);
+  PRINT Q[Q.name, Q.@n_medals AS individual_medals];
+  PRINT T.size() AS team_events_with_name;
+}
+
+// Everything the graph records about given athletes: individual medals (WON),
+// results-table placings (COMPETED), team medals by name match, and the
+// source records that mention them (MENTIONS).
+CREATE QUERY athlete_record(SET<STRING> athlete_ids, STRING compact_pattern = "") FOR GRAPH __GRAPH__ {
+  SetAccum<STRING> @how;
+  A = to_vertex_set(athlete_ids, "Athlete");
+  W = SELECT e FROM A:a -(WON:w)-> Event:e
+      ACCUM e.@how += (w.medal + " (individual, " + a.name + ", " + w.noc + ")");
+  C = SELECT e FROM A:a -(COMPETED:c)-> Event:e
+      ACCUM e.@how += ("results table: place " + c.place + ", " + c.noc + ", " + c.mark);
+  B = {Event.*};
+  T = SELECT e FROM B:e
+      WHERE compact_pattern != "" AND e.team_event
+        AND (e.gold_key LIKE compact_pattern OR e.silver_key LIKE compact_pattern
+             OR e.bronze_key LIKE compact_pattern)
+      ACCUM IF e.gold_key LIKE compact_pattern THEN e.@how += "gold (team member)"
+            ELSE IF e.silver_key LIKE compact_pattern THEN e.@how += "silver (team member)"
+            ELSE e.@how += "bronze (team member)" END;
+  R = W UNION C UNION T;
+  S = SELECT s FROM A:a -(MENTIONS:m)-> SourceRecord:s;
+  PRINT R[R.doc_id, R.sport, R.event_name, R.year, R.season, R.team_event, R.gold, R.silver,
+          R.bronze, R.@how AS athlete_result];
+  PRINT S;
+}
+
+// ---- LA 2028 evidence -----------------------------------------------------
+
+// An event plus every source record about it: records that name the event
+// (REPORTS_ON) and records that name one of its athletes
+// (Event <-WON/COMPETED- Athlete <-MENTIONS- SourceRecord).
+CREATE QUERY event_dossier(SET<STRING> event_ids) FOR GRAPH __GRAPH__ {
+  SetAccum<STRING> @linked_via;
+  E = to_vertex_set(event_ids, "Event");
+  D = SELECT s FROM E:e -(REPORTS_ON:r)-> SourceRecord:s
+      ACCUM s.@linked_via += ("names the event " + e.event_name);
+  Ath = SELECT a FROM E:e -((WON|COMPETED):w)-> Athlete:a;
+  V = SELECT s FROM Ath:a -(MENTIONS:m)-> SourceRecord:s
+      ACCUM s.@linked_via += ("names athlete " + a.name);
+  S = D UNION V;
+  PRINT E;
+  PRINT S[S.doc_id, S.title, S.source, S.published_local, S.published_utc, S.authority_rank,
+          S.authority, S.caution_flags, S.content, S.@linked_via AS linked_via];
+}
+
+// Source records by id (used after a text search hit).
+CREATE QUERY get_sources(SET<STRING> ids) FOR GRAPH __GRAPH__ {
+  SetAccum<STRING> @events;
+  S0 = to_vertex_set(ids, "SourceRecord");
+  S = SELECT s FROM S0:s -(REPORTS_ON:r)-> Event:e ACCUM s.@events += (e.doc_id + " " + e.event_name);
+  Rs = to_vertex_set(ids, "SourceRecord");
+  PRINT Rs[Rs.doc_id, Rs.title, Rs.source, Rs.published_local, Rs.published_utc,
+           Rs.authority_rank, Rs.authority, Rs.caution_flags, Rs.content, Rs.@events AS events];
+}
+
+// ---- full text ------------------------------------------------------------
+
+// BM25 over the Token index: Token -HAS_TOKEN(tf)-> Document.
+CREATE QUERY text_search(SET<STRING> tokens, INT k = 8, STRING doc_kind = "", BOOL synthetic_only = FALSE)
+FOR GRAPH __GRAPH__ {
+  SumAccum<DOUBLE> @score;
+  SetAccum<STRING> @matched;
+  AvgAccum @@avg_len;
+  SumAccum<INT> @@n_docs;
+  ALLD = {Document.*};
+  ALLD = SELECT d FROM ALLD:d ACCUM @@avg_len += d.n_tokens, @@n_docs += 1;
+  T = to_vertex_set(tokens, "Token");
+  D = SELECT d FROM T:t -(HAS_TOKEN:h)-> Document:d
+      WHERE (doc_kind == "" OR d.doc_kind == doc_kind) AND (synthetic_only == FALSE OR d.synthetic == TRUE)
+      ACCUM d.@score += log(1.0 + (@@n_docs - t.df + 0.5) / (t.df + 0.5))
+                        * (h.tf * 2.2) / (h.tf + 1.2 * (0.25 + 0.75 * d.n_tokens / @@avg_len)),
+            d.@matched += t.token
+      ORDER BY d.@score DESC
+      LIMIT k;
+  PRINT D[D.doc_id, D.title, D.doc_kind, D.@score AS score, D.@matched AS matched];
+}
+
+CREATE QUERY get_documents(SET<STRING> ids) FOR GRAPH __GRAPH__ {
+  D = to_vertex_set(ids, "Document");
+  PRINT D[D.doc_id, D.title, D.doc_kind, D.text];
+}
+
+// ---- films and officeholders ---------------------------------------------
+
+// Films by director (Person -DIRECTOR_OF-> Film, plus the raw director field)
+// and/or by title pattern.
+CREATE QUERY film_search(STRING director_pattern = "", STRING title_pattern = "") FOR GRAPH __GRAPH__ {
+  A = {Film.*};
+  F = SELECT f FROM A:f
+      WHERE (director_pattern == "" OR f.director_key LIKE director_pattern)
+        AND (title_pattern == "" OR f.title_key LIKE title_pattern);
+  P0 = {Person.*};
+  P = SELECT p FROM P0:p WHERE director_pattern != "" AND p.person_id LIKE director_pattern;
+  G = SELECT f FROM P:p -(DIRECTOR_OF:x)-> Film:f
+      WHERE title_pattern == "" OR f.title_key LIKE title_pattern;
+  R = F UNION G;
+  PRINT R;
+}
+
+// Office terms by holder and/or office pattern, plus the terms held by the
+// people who preceded / succeeded the holder (one hop each way).
+CREATE QUERY office_search(STRING holder_pattern = "", STRING office_pattern = "") FOR GRAPH __GRAPH__ {
+  A = {OfficeTerm.*};
+  T = SELECT t FROM A:t
+      WHERE (holder_pattern == "" OR t.holder_key LIKE holder_pattern)
+        AND (office_pattern == "" OR t.office_key LIKE office_pattern);
+  Nb = SELECT p FROM T:t -((PRECEDED_BY|SUCCEEDED_BY):x)-> Person:p;
+  L = SELECT t2 FROM Nb:p -(HELD:h)-> OfficeTerm:t2
+      WHERE office_pattern == "" OR t2.office_key LIKE office_pattern;
+  PRINT T AS terms;
+  PRINT L AS neighbour_terms;
+}
