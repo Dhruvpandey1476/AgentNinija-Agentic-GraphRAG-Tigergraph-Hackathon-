@@ -95,6 +95,11 @@ def match_names(query, names, sport_key=""):
     return best, quality
 
 
+def _bare(k):
+    k = k.split(".", 1)[1] if "." in k and not k.startswith("@") else k
+    return k.lstrip("@")
+
+
 def _rows(result, key):
     """Rows of one PRINTed set, flattened: {"v_id", **attributes}."""
     for block in result or []:
@@ -102,7 +107,10 @@ def _rows(result, key):
             out = []
             for v in block[key] or []:
                 if isinstance(v, dict) and "attributes" in v:
-                    out.append({"v_id": v.get("v_id"), **v["attributes"]})
+                    # TigerGraph names projected attributes "P.name" and
+                    # accumulators "@acc"; tools use the bare names.
+                    attrs = {_bare(k): x for k, x in v["attributes"].items()}
+                    out.append({"v_id": v.get("v_id"), **attrs})
                 else:
                     out.append(v)
             return out
@@ -144,7 +152,22 @@ def _body_without_tables(text, limit):
 
 def best_passages(text, query_tokens, budget=1800, window=1):
     """Paragraphs of `text` with the most query tokens, in document order."""
-    paras = [p for p in re.split(r"\n\s*\n|\n(?=[A-Z][^\n]{0,60}\n)", text) if p.strip()]
+    paras = []
+    for p in re.split(r"\n\s*\n|\n(?=[A-Z][^\n]{0,60}\n)", text):
+        if not p.strip():
+            continue
+        if len(p) <= 500:
+            paras.append(p)
+            continue
+        # long block (an infobox run into prose, or one long paragraph): rank
+        # infobox lines and sentences separately, so a fact deep inside it is
+        # not lost when the block is clipped
+        for line in p.split("\n"):
+            if len(line) <= 500:
+                if line.strip():
+                    paras.append(line)
+            else:
+                paras += [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])", line) if s.strip()]
     qs = set(query_tokens)
     scored = []
     for i, p in enumerate(paras):
@@ -280,7 +303,7 @@ class Tools:
         for b in res or []:
             if "events_scanned" in b:
                 scanned = b["events_scanned"]
-        rows = sorted((r for r in _rows(res, "N")), key=lambda r: -r.get("medals", 0))
+        rows = sorted((r for r in _rows(res, "N")), key=lambda r: (-r.get("medals", 0), str(r.get("code") or r.get("v_id"))))
         out_rows = []
         for r in rows:
             evs = sorted(r.get("events", []))
@@ -295,7 +318,7 @@ class Tools:
         res = self.q(tool, "top_athletes", {"yr": int(year or 0), "season": (season or "").title(),
                                             "sport_key": resolve_sport(sport), "medal": medal or "",
                                             "min_count": int(min_count or 2)})
-        rows = sorted(_rows(res, "P"), key=lambda r: -r.get("medals", 0))
+        rows = sorted(_rows(res, "P"), key=lambda r: (-r.get("medals", 0), str(r.get("name") or r.get("v_id"))))
         out = []
         for r in rows[:40]:
             evs = sorted(r.get("events", []))
@@ -340,7 +363,7 @@ class Tools:
         pattern = "%" + "%".join(k.split()) + "%"
         compact = "%" + compact_key(name) + "%"
         res = self.q(tool, "athlete_search", {"name_pattern": pattern, "compact_pattern": compact})
-        found = _rows(res, "Q")
+        found = sorted(_rows(res, "Q"), key=lambda a: (a.get("name", ""), a.get("v_id", "")))
         ids = [a.get("v_id") or name_key(a.get("name", "")) for a in found][:12]
         res = self.q(tool, "athlete_record", {"athlete_ids": ids or ["__none__"],
                                               "compact_pattern": compact if len(compact_key(name)) >= 6 else ""})
@@ -399,7 +422,7 @@ class Tools:
             return {"note": "no searchable words"}
         res = self.q(tool, "text_search", {"tokens": toks, "k": int(k or 6), "doc_kind": doc_kind or "",
                                            "synthetic_only": bool(synthetic_only)})
-        hits = _rows(res, "D")
+        hits = sorted(_rows(res, "D"), key=lambda h: (-float(h.get("score") or 0), h.get("doc_id", "")))
         if not hits:
             return {"hits": [], "note": "no document matched"}
         ids = [h["doc_id"] for h in hits]
@@ -450,7 +473,7 @@ class Tools:
         dp = "%" + "%".join(name_key(director).split()) + "%" if director else ""
         tp = "%" + "%".join(name_key(title).split()) + "%" if title else ""
         res = self.q(tool, "film_search", {"director_pattern": dp, "title_pattern": tp})
-        films = sorted((_attrs(f) for f in _rows(res, "R")), key=lambda f: f.get("year", 0))
+        films = sorted((_attrs(f) for f in _rows(res, "R")), key=lambda f: (f.get("year", 0), f.get("title", "")))
         lines = []
         for f in films[:60]:
             self.seen_docs.add(f["doc_id"])

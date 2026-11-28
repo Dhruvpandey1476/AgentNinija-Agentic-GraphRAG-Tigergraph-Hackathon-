@@ -31,7 +31,12 @@ def summarise(rows, accuracy=None, method=None, price_in=None, price_out=None):
     price_in = settings.PRICE_INPUT_PER_M if price_in is None else price_in
     price_out = settings.PRICE_OUTPUT_PER_M if price_out is None else price_out
     n = len(rows)
+    for r in rows:   # older answer lines carry the wait only inside the trace
+        if r.get("rate_limit_wait_ms") is None:
+            r["rate_limit_wait_ms"] = sum(s.get("rate_limit_wait_ms") or 0 for s in r.get("trace", []))
     lat = [r["latency_ms"] for r in rows]
+    # the same latencies without client-side waits for the LLM provider's rate limit
+    lat_x = [r["latency_ms"] - (r.get("rate_limit_wait_ms") or 0) for r in rows]
     tin = sum(r["input_tokens"] for r in rows)
     tout = sum(r["output_tokens"] for r in rows)
     llm_calls = [sum(1 for s in r["trace"] if s.get("tool") in LLM_TOOLS) for r in rows]
@@ -53,6 +58,8 @@ def summarise(rows, accuracy=None, method=None, price_in=None, price_out=None):
         "latency_ms_avg": round(sum(lat) / n, 1) if n else 0,
         "latency_ms_p50": pct(lat, 50),
         "latency_ms_p95": pct(lat, 95),
+        "latency_ms_p50_excl_rate_limit_wait": pct(lat_x, 50),
+        "rate_limit_wait_ms_total": sum(r.get("rate_limit_wait_ms") or 0 for r in rows),
         "llm_calls_per_question_avg": round(sum(llm_calls) / n, 2) if n else 0,
         "tigergraph_queries_per_question_avg": round(sum(tg_q) / n, 2) if n else 0,
         "trace_steps_per_question_avg": round(sum(steps) / n, 2) if n else 0,

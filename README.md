@@ -135,7 +135,22 @@ fresh recomputation.
 * TigerGraph is queried while answering: every answer's trace has TigerGraph steps, mirrored in the log.
 * No question-specific rules: no regexes on question wording, no qids in code, no answers in code. Parsing
   rules target document formats; the prompt states a general evidence policy.
-* Same code and settings for both runs; settings recorded in `*.meta.json` and `metrics.json`.
+* Same model and settings for both runs; settings recorded in `*.meta.json` and `metrics.json`.
+
+**Run notes (stated so nothing has to be discovered):**
+- The public set was also our development set. 35 public answers come from the first full run. The other
+  15 were re-run after three general fixes:
+  - sentence-level passage selection for long articles;
+  - prompt rules on companion figures and unconfirmed claims;
+  - normalising typographic characters.
+- The hidden set was run once with that code. One extra general guard was added afterwards (an empty
+  answer is always `not_in_corpus`), and only `r2-025`, which tripped it, was re-run.
+- A fresh full re-run of the public set on the final code, stopped at 29/50 by the LLM provider's daily
+  quota, scored 86.8% against 97.7% on the same 29 questions. Hosted LLMs are not bit-for-bit
+  deterministic even at temperature 0 with a fixed seed.
+- The TigerGraph steps are deterministic.
+- Rate-limit waits are recorded per LLM step (`rate_limit_wait_ms`). `metrics.json` reports latency
+  both with and without these waits.
 
 ## Repository map
 

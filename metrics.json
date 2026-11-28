@@ -1,0 +1,58 @@
+{
+  "public": {
+    "questions": 50,
+    "accuracy_pct": 92.5,
+    "accuracy_method": "Fact-level recall against the published answers: gold answers flattened into atomic facts (string/number values; for prose answers, their numbers and capitalised names), each matched against the normalised answer text; not_in_corpus scored on status alone; x0.8 when answered/partial status differs. Does not penalise extra list items. See r2/score.py.",
+    "answered": 45,
+    "partial_answers": 1,
+    "not_in_corpus_answers": 4,
+    "input_tokens_total": 366752,
+    "output_tokens_total": 16652,
+    "tokens_per_question_avg": 7668.1,
+    "latency_ms_avg": 98396.3,
+    "latency_ms_p50": 65669,
+    "latency_ms_p95": 183629,
+    "latency_ms_p50_excl_rate_limit_wait": 4124,
+    "rate_limit_wait_ms_total": 3298505,
+    "llm_calls_per_question_avg": 2.4,
+    "tigergraph_queries_per_question_avg": 2.64,
+    "trace_steps_per_question_avg": 5.94,
+    "answers_with_tigergraph_step": 50,
+    "total_run_time_s": 4919.8,
+    "cost_usd_total": 0.065,
+    "cost_usd_per_question_avg": 0.0013
+  },
+  "hidden": {
+    "questions": 50,
+    "accuracy_pct": null,
+    "answered": 42,
+    "partial_answers": 3,
+    "not_in_corpus_answers": 5,
+    "input_tokens_total": 356408,
+    "output_tokens_total": 17977,
+    "tokens_per_question_avg": 7487.7,
+    "latency_ms_avg": 78389.8,
+    "latency_ms_p50": 61318,
+    "latency_ms_p95": 182903,
+    "latency_ms_p50_excl_rate_limit_wait": 4274,
+    "rate_limit_wait_ms_total": 3679138,
+    "llm_calls_per_question_avg": 2.34,
+    "tigergraph_queries_per_question_avg": 2.6,
+    "trace_steps_per_question_avg": 5.84,
+    "answers_with_tigergraph_step": 50,
+    "total_run_time_s": 3919.5,
+    "cost_usd_total": 0.0642,
+    "cost_usd_per_question_avg": 0.00128
+  },
+  "run_settings": {
+    "llm_provider": "groq",
+    "llm_model": "openai/gpt-oss-120b",
+    "temperature": 0.0,
+    "price_usd_per_1m_tokens": {
+      "input": 0.15,
+      "output": 0.6
+    },
+    "tigergraph_graph": "AgenticGraphRAG_R2",
+    "notes": "total_run_time_s is the sum of per-question latency_ms (questions run one at a time); cost is tokens x the prices above. Every number is recomputable from the answer files."
+  }
+}

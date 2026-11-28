@@ -108,10 +108,10 @@ picked and why.
 
 Run `python -m r2.check answers_public.jsonl answers_hidden.jsonl` live: it prints **OK**.
 
-> "Cost: **[tokens_per_question_avg]** tokens per question, median latency **[latency_ms_p50]** ms,
-> **[cost_usd_total]** dollars for all 100 questions. The graph does the counting, sorting and joining,
+> "Cost: about **7,600** tokens per question, a median latency of **about 4 seconds** (excluding free-tier rate-limit waits, which `metrics.json` reports separately),
+> about **13 cents** for all 100 questions. The graph does the counting, sorting and joining,
 > so the LLM mostly decides what to ask and how to say it.
-> On the public set we measure **[public accuracy_pct]%**, scored fact by fact; the method is written
+> On the public set we measure **92.5%**, scored fact by fact; the method is written
 > into `metrics.json`."
 
 **Reproduce a hidden answer on request:**

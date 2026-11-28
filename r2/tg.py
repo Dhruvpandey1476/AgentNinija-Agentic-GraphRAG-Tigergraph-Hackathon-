@@ -104,10 +104,28 @@ class TG:
         return result, entry
 
     def _run(self, query, params):
-        # dict params are sent as a POST JSON body: SET<STRING> parameters are
-        # plain JSON arrays and nothing needs URL-encoding.
-        return self.conn.runInstalledQuery(query, params=params, timeout=settings.TG_TIMEOUT_S * 1000,
-                                           usePost=True)
+        # Direct RESTPP GET instead of conn.runInstalledQuery: pyTigerGraph 2.0.4
+        # URL-encodes values twice, so a LIKE pattern "%a%" arrived as "%25a%25"
+        # and matched nothing. Here every value is encoded exactly once and
+        # SET<STRING> parameters are sent as repeated keys.
+        import requests
+        from urllib.parse import quote, urlencode
+        flat = []
+        for k, v in params.items():
+            for x in (v if isinstance(v, (list, tuple, set)) else [v]):
+                flat.append((k, str(x).lower() if isinstance(x, bool) else x))
+        url = f"{self.conn.restppUrl}/query/{settings.TG_GRAPH}/{query}"
+        r = requests.get(url, params=urlencode(flat, doseq=True, quote_via=quote), headers={  # space -> %20
+            **self.conn.authHeader, "GSQL-TIMEOUT": str(settings.TG_TIMEOUT_S * 1000)},
+            timeout=settings.TG_TIMEOUT_S + 10)
+        try:
+            body = r.json() if r.content else {}
+        except ValueError:     # an HTML/redirect page: the workspace is stopped or starting
+            raise RuntimeError(f"HTTP {r.status_code}: TigerGraph returned a non-JSON page "
+                               f"(workspace stopped or starting?)")
+        if r.status_code >= 400 or body.get("error"):
+            raise RuntimeError(f"HTTP {r.status_code}: {str(body.get('message') or r.text)[:300]}")
+        return body.get("results", [])
 
     def _log(self, entry):
         os.makedirs(os.path.dirname(settings.TG_QUERY_LOG), exist_ok=True)

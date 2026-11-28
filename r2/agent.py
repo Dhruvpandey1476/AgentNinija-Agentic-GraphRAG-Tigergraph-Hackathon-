@@ -65,6 +65,22 @@ def ungrounded_names(answer, evidence_key):
     return bad
 
 
+# Typographic look-alikes some models emit (non-breaking hyphen, narrow no-break
+# space ...). Replaced so answers match the corpus spelling.
+_TYPO = str.maketrans({"‐": "-", "‑": "-", "‒": "-", " ": " ", " ": " ",
+                       " ": " ", "​": ""})
+
+
+def _plain(obj):
+    if isinstance(obj, str):
+        return obj.translate(_TYPO)
+    if isinstance(obj, list):
+        return [_plain(v) for v in obj]
+    if isinstance(obj, dict):
+        return {_plain(k): _plain(v) for k, v in obj.items()}
+    return obj
+
+
 class Trace:
     def __init__(self):
         self.steps = []
@@ -106,6 +122,7 @@ class Agent:
                                                 f"calls to make (not a final answer yet)."}]
         final, done_calls = None, {}
         tin = tout = n_llm = 0
+        wait_ms = 0               # time spent waiting on the provider's rate limit
         error = ""
         evidence = []             # every tool result string shown to the LLM
         verified = False
@@ -120,12 +137,16 @@ class Agent:
                 trace.add(tool="llm_error", tigergraph=False, ms=0, error=error[:300])
                 break
             tin, tout, n_llm = tin + i, tout + o, n_llm + 1
+            w = getattr(self.llm, "last_wait_ms", 0) or 0
+            wait_ms += w
             try:
                 msg = parse_json(text)
             except ValueError:
                 msg = None
             kind = "llm_answer" if (msg and "final" in msg) else ("plan" if rnd == 1 else "reason")
             step = trace.add(tool=kind, tigergraph=False, input_tokens=i, output_tokens=o, ms=ms)
+            if w:
+                step["rate_limit_wait_ms"] = w
             if msg is None:
                 step["note"] = "unparseable completion; asked again: " + text[:160]
                 messages.append({"role": "assistant", "content": text[:2000]})
@@ -171,7 +192,8 @@ class Agent:
 
         out = self._finalise(final, tools, error)
         out["input_tokens"], out["output_tokens"] = tin, tout
-        out["latency_ms"] = int((time.perf_counter() - t_start) * 1000)
+        out["latency_ms"] = int((time.perf_counter() - t_start) * 1000)   # wall clock, waits included
+        out["rate_limit_wait_ms"] = wait_ms
         out["llm_calls"] = n_llm
         out["trace"] = trace.steps
         return out
@@ -221,10 +243,12 @@ class Agent:
         status = str(final.get("status", "")).strip().lower().replace(" ", "_")
         if status not in VALID_STATUS:
             status = "partial" if final.get("answer") not in (None, "", [], {}) else "not_in_corpus"
-        answer = final.get("answer")
+        answer = _plain(final.get("answer"))
         if isinstance(answer, bool):
             # a bare true/false loses the facts that justify it
             answer = ("Yes. " if answer else "No. ") + str(final.get("explanation", "")).strip()
+        if answer in (None, "", [], {}):
+            status = "not_in_corpus"     # an empty answer cannot be "answered"/"partial"
         if status == "not_in_corpus":
             answer = None
         cites = []
@@ -233,4 +257,4 @@ class Agent:
             if c in tools.seen_docs and c not in cites:
                 cites.append(c)        # only documents the tools actually returned
         return {"status": status, "answer": answer,
-                "explanation": str(final.get("explanation", "")).strip(), "citations": cites}
+                "explanation": _plain(str(final.get("explanation", "")).strip()), "citations": cites}

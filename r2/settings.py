@@ -44,6 +44,11 @@ _PRESETS = {
 _base, _keyvar, _model = _PRESETS.get(LLM_PROVIDER, _PRESETS["custom"])
 LLM_BASE_URL = env("LLM_BASE_URL", _base)
 LLM_API_KEY = env("LLM_API_KEY") or (env(_keyvar) if _keyvar else "") or "none"
+# Optional fallback keys for the same provider and model (comma-separated). When
+# a key hits a per-day quota the client moves to the next one; the model and all
+# settings stay the same, so answers are unaffected.
+LLM_API_KEYS = [LLM_API_KEY] + [k.strip() for k in env("LLM_FALLBACK_KEYS", "").split(",")
+                                if k.strip() and k.strip() != LLM_API_KEY]
 LLM_MODEL = env("LLM_MODEL", _model)
 LLM_TEMPERATURE = float(env("LLM_TEMPERATURE", "0"))
 LLM_SEED = int(env("LLM_SEED", "7"))

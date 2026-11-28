@@ -194,7 +194,7 @@ FOR GRAPH __GRAPH__ {
       ACCUM d.@score += log(1.0 + (@@n_docs - t.df + 0.5) / (t.df + 0.5))
                         * (h.tf * 2.2) / (h.tf + 1.2 * (0.25 + 0.75 * d.n_tokens / @@avg_len)),
             d.@matched += t.token
-      ORDER BY d.@score DESC
+      ORDER BY d.@score DESC, d.doc_id ASC
       LIMIT k;
   PRINT D[D.doc_id, D.title, D.doc_kind, D.@score AS score, D.@matched AS matched];
 }

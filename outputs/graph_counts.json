@@ -1,0 +1,38 @@
+{
+  "vertices": {
+    "Athlete": 6383,
+    "Document": 3530,
+    "Event": 2702,
+    "EventSeries": 645,
+    "Film": 549,
+    "Games": 24,
+    "Noc": 145,
+    "OfficeTerm": 240,
+    "Person": 838,
+    "SourceRecord": 39,
+    "Sport": 48,
+    "Token": 111059
+  },
+  "edges": {
+    "AT_GAMES": 2702,
+    "COMPETED": 1337,
+    "DESCRIBES": 3530,
+    "DIRECTOR_OF": 563,
+    "HAS_TOKEN": 1123353,
+    "HELD": 240,
+    "IN_SERIES": 2702,
+    "MEDAL_FOR": 7751,
+    "MENTIONS": 41,
+    "NEXT_EDITION": 22,
+    "NEXT_GAMES": 23,
+    "OF_SPORT": 2702,
+    "PRECEDED_BY": 224,
+    "REPORTS_ON": 34,
+    "SUCCEEDED_BY": 222,
+    "WON": 7140
+  },
+  "corpus_sha256": "904476101022d8090f430d844eb11e5ddab76c3e26662c5c7f60fa01e4206250",
+  "graph": "AgenticGraphRAG_R2",
+  "measured_at": "2026-11-27T18:36:26Z",
+  "matches_expected": true
+}

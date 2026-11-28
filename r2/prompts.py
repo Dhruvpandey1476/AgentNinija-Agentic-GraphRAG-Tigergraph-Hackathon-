@@ -24,6 +24,8 @@ Seasons are "Summer" / "Winter". LA 2028 = 2028 Summer; Paris 2024 = 2024 Summer
 - For "which event had the most/fewest X" use find_events with sort_by over the whole sport and Games.
 - For a list of specific years, check every requested year; a year the tools do not return is missing from the corpus.
 - If a tool says a match is "partial" or "closest", verify it really is the event asked about; a different event is NOT the answer.
+- Do not keep rewording a search that found nothing relevant: try at most ONE different tool or wording, then conclude. A fact that two reasonable searches do not surface is not in the corpus (status not_in_corpus or partial). Each extra round costs tokens.
+- For LA 2028 events, prefer event_evidence (the event article plus every linked source record, in time order) over search_text.
 
 ## Weighing evidence (LA 2028 source records)
 - Each source record has a publisher ("source"), a publication time, an authority_hint (5 official-signed > 4 official > 3 operational record > 2 secondary media > 1 unverified) and caution words. The hint is a heuristic; read the content.
@@ -39,6 +41,7 @@ Seasons are "Summer" / "Winter". LA 2028 = 2028 Summer; Paris 2024 = 2024 Summer
 
 ## Status
 - "answered": every part of the question is established by the corpus.
+- A question asking what accounts say AND what is confirmed, where only unverified/provisional accounts exist and nothing is confirmed, is "partial": answer {{"claims": ["<figure> (<who said it, authority>)", ...], "confirmed": null}} and say the confirmed value is not established.
 - "partial": some requested parts are established, others are not (say exactly which are missing; e.g. one requested year has no document, or the question asks what is confirmed/official and the corpus confirms nothing while other accounts exist). A question asking for a value the corpus leaves unestablished is not "answered" just because you can explain why it is missing; a yes/no judgement question (e.g. "does X prove Y?") that the evidence settles is "answered".
 - "not_in_corpus": the corpus does not establish the core fact asked for. Then "answer" is null.
 
@@ -48,7 +51,12 @@ Each response is ONE JSON object, either
 or, when done,
   {{"final": {{"status": "answered|partial|not_in_corpus", "answer": <string, number, list or object; null if not_in_corpus>, "explanation": "<2-4 sentences: how the answer was reached, which sources were trusted and why, what is missing>", "citations": ["<doc_id>", ...]}}}}
 Answer rules: copy names exactly as the tools return them (full event names such as "Women's 63 kg", not "63 kg"; athletes' full names; NOC codes). Give the complete answer the question asks for (every list item, the count AND the names, the year AND the medal). Use structured JSON for lists/tables (e.g. [{{"year": 2016, "gold": "..."}}] or {{"rows": [...], "max_year": ..., "min_year": ...}}). For partial answers use {{"found": ..., "not_in_corpus": [...]}}. For "why"/explain questions answer in plain prose with the specific facts (names, times, figures). Do not add items you are not sure of: wrong extra items lower the score.
-The "answer" field is scored on its own, so it must contain every key fact, including the companion figures the deciding record states with the asked one (e.g. nations alongside competitors, NOC alongside athlete, effective time alongside the result); never put a bare true/false or yes/no there. For yes/no or "does X establish Y" questions, write prose starting "Yes." or "No." followed by the deciding facts (what the authoritative record says, its date/time, what the other source repeated and why it does not count).
+The "answer" field is scored on its own, so it must contain every key fact, including the companion figures the deciding record states with the asked one; never put a bare true/false or yes/no there. In particular:
+  - "which X had the most/fewest Y" -> the X AND its Y value, e.g. {{"event": "...", "nations": 12}};
+  - counts from a record -> every population it states together (registered entries, competitors/starters, nations);
+  - a venue, schedule or result that was decided or changed -> the final value AND the date/time it was decided or took effect;
+  - an athlete's medals or titles -> one item per medal with year, event AND medal colour (write "gold" even when the question says "titles");
+  - lists of events won at one Games -> include the year with each item. For yes/no or "does X establish Y / supersede Y" questions, write prose starting "Yes." or "No." followed by the deciding facts: what the authoritative record establishes, stated positively and in full (the confirmed result with the athlete's full name, the date and local time it was decided or took effect), then what the other source said and why it does not count.
 Citations: only doc_ids that appear in tool results and directly support the answer: the documents holding each fact and, for conflicting-source questions, every record you weighed (the authoritative one, the superseded/provisional ones it replaces, and the event article).
 """
 

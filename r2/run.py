@@ -16,6 +16,7 @@ import time
 import uuid
 
 from r2 import settings
+from r2.llm import QuotaExhausted
 
 
 def load_questions(path):
@@ -29,11 +30,23 @@ def build_agent():
     return Agent(TG())
 
 
+def tigergraph_ok(tg):
+    """Pre-flight: one cheap installed query before any LLM tokens are spent."""
+    try:
+        tg.run("games_neighbors", {"yr": 2024, "season": "Summer"}, log=False)
+        return True
+    except Exception as e:
+        print(f"[stop] TigerGraph is not answering ({str(e)[:200]}).\n"
+              f"       Start the workspace (tgcloud.io -> Workspaces -> Resume) and try again.", flush=True)
+        return False
+
+
 def to_record(q, out):
     return {"qid": q.get("qid", ""), "question": q["question"], "status": out["status"],
             "answer": out["answer"], "explanation": out["explanation"], "citations": out["citations"],
             "input_tokens": out["input_tokens"], "output_tokens": out["output_tokens"],
-            "latency_ms": out["latency_ms"], "trace": out["trace"]}
+            "latency_ms": out["latency_ms"], "rate_limit_wait_ms": out.get("rate_limit_wait_ms", 0),
+            "trace": out["trace"]}
 
 
 def print_pretty(rec):
@@ -68,6 +81,8 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
 
     agent = build_agent()
+    if not tigergraph_ok(agent.tg):
+        sys.exit(4)
     if args.ask:
         out = agent.answer(args.ask, qid="adhoc", run_id="adhoc-" + uuid.uuid4().hex[:8])
         rec = to_record({"question": args.ask, "qid": "adhoc"}, out)
@@ -104,7 +119,19 @@ def main():
             continue
         if only and qid not in only:
             continue
-        out = agent.answer(q["question"], qid=qid, run_id=run_id)
+        try:
+            out = agent.answer(q["question"], qid=qid, run_id=run_id)
+        except QuotaExhausted as e:
+            print(f"\n[stop] every LLM key is out of its daily quota ({str(e)[:120]}).\n"
+                  f"       {len(done)} answers are saved. Add a key to LLM_FALLBACK_KEYS in .env and re-run "
+                  f"the same command: it resumes at {qid}.", flush=True)
+            sys.exit(3)
+        tg_steps = [s for s in out["trace"] if s.get("tigergraph")]
+        if tg_steps and not any(s.get("ok") for s in tg_steps):
+            print(f"\n[stop] every TigerGraph call for {qid} failed (workspace stopped or unreachable?). "
+                  f"The answer was NOT saved; {len(done)} answers are kept. Start the workspace and re-run "
+                  f"the same command to resume.", flush=True)
+            sys.exit(4)
         rec = to_record(q, out)
         done[qid] = rec
         print(f"[{i}/{len(qs)}] {qid} {rec['status']:<13} {rec['latency_ms']:>6} ms "
