@@ -98,7 +98,7 @@
     <text x="420" y="266">NEXT_EDITION</text>
   </g>
 
-  <text x="418" y="432" class="w" font-weight="700">14 installed GSQL queries, e.g.</text>
+  <text x="418" y="432" class="w" font-weight="700">15 installed GSQL queries, e.g.</text>
   <text x="418" y="454" class="w">event_dossier: event + sources linked directly</text>
   <text x="430" y="472" class="w">or via its athletes (2 hops)</text>
   <text x="418" y="494" class="w">repeat_champions: Athlete–WON(gold)–Event–Series</text>

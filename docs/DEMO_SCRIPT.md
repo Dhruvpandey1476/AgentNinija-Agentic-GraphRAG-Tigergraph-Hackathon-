@@ -36,7 +36,7 @@ in a file: judges recompute everything.
 **Middle: TigerGraph.**
 > "That's 126 thousand vertices and 1.15 million edges. Even full-text search lives *inside*
 > TigerGraph: a BM25 index of 111 thousand Token vertices, with no separate vector database.
-> The agent calls 14 installed GSQL queries.
+> The agent calls 15 installed GSQL queries.
 > The one I like most is `event_dossier`. It returns every source record that names an event, and also
 > every record that only names one of the event's *athletes*: two hops, Event to Athlete to
 > SourceRecord. That's how a transfer notice that never mentions the omnium still turns up when you ask

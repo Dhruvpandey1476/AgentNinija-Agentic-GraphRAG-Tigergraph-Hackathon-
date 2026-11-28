@@ -71,7 +71,7 @@ worded names to graph keys and does arithmetic the LLM should not do in its head
 | `athlete_record` | `athlete_search`, `athlete_record` | `WON`, `COMPETED`, team medal strings, `<-MENTIONS- SourceRecord` |
 | `games_neighbors` | `games_neighbors` | `NEXT_EDITION` / `NEXT_GAMES` and their reverse edges |
 | `event_evidence` | `event_dossier`, `get_documents` | event + article + every source record linked **directly** (`REPORTS_ON`) **or via its athletes** (`Event <-WON/COMPETED- Athlete <-MENTIONS- SourceRecord`), sorted by publication time |
-| `search_text` | `text_search`, `get_documents`, `get_sources` | BM25 over `Token -HAS_TOKEN-> Document`, then best passages |
+| `search_text` | `text_search`, `get_documents`, `get_sources` | BM25 over `Token -HAS_TOKEN-> Document`, then the best passages (long blocks ranked sentence by sentence, so a fact deep in an article is not clipped away) |
 | `read_document` | `get_documents` | a document, or its passages relevant to a focus |
 | `film_search` | `film_search` | `Film` by director/title, plus `Person -DIRECTOR_OF->` |
 | `office_search` | `office_search` | terms + one hop to the predecessors'/successors' terms |
@@ -126,6 +126,13 @@ fresh recomputation.
   and one LLM provider key. Any OpenAI-compatible endpoint works (`LLM_PROVIDER` =
   groq | openai | openrouter | anthropic | gemini | together | ollama | custom); default
   `openai/gpt-oss-120b` on Groq. Prices for `metrics.json` cost are `PRICE_INPUT_PER_M` / `PRICE_OUTPUT_PER_M`.
+  Optional: `LLM_FALLBACK_KEYS` (comma-separated keys for the **same** provider and model) is used in order
+  when a key hits a per-day quota. `LLM_TOKENS_PER_MINUTE` paces calls under a per-minute limit.
+* Run safety:
+  * `r2.run` checks TigerGraph with one installed query before it spends any LLM tokens.
+  * If every TigerGraph call for a question fails (for example, the workspace is suspended), or every LLM
+    key is out of quota, the run stops without saving that answer. Re-running the same command resumes at
+    that question.
 * Offline tests (no TigerGraph, no LLM): `R2_CORPUS=corpus.jsonl pytest tests/test_r2.py`.
   `tests/fake_tigergraph.py` is an in-memory emulation of the installed queries used **only** by tests and
   prompt development; `run.sh` always talks to TigerGraph.
