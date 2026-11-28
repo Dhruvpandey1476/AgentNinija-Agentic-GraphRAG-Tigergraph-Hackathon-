@@ -29,7 +29,19 @@ def ask():
     if not q:
         return jsonify({"error": "empty question"}), 400
     with _lock:     # one question at a time, as in run.sh
-        out = agent().answer(q, qid="demo", run_id="demo-" + uuid.uuid4().hex[:8])
+        try:
+            a = agent()
+            a.tg.run("games_neighbors", {"yr": 2024, "season": "Summer"}, log=False)
+        except Exception as e:
+            return jsonify({"error": "TigerGraph is not answering (workspace suspended?). Resume it at "
+                                     f"tgcloud.io and ask again. [{str(e)[:160]}]"}), 503
+        try:
+            out = a.answer(q, qid="demo", run_id="demo-" + uuid.uuid4().hex[:8])
+        except Exception as e:   # e.g. every LLM key out of daily quota
+            return jsonify({"error": f"LLM call failed: {type(e).__name__}: {str(e)[:200]}"}), 503
+    tg_steps = [s for s in out["trace"] if s.get("tigergraph")]
+    if tg_steps and not any(s.get("ok") for s in tg_steps):
+        return jsonify({"error": "Every TigerGraph call failed (workspace suspended?). Resume it and ask again."}), 503
     return jsonify({"question": q, **out})
 
 
