@@ -108,16 +108,16 @@ picked and why.
 
 Run `python -m r2.check answers_public.jsonl answers_hidden.jsonl` live: it prints **OK**.
 
-> "Cost: about **8,500** tokens per question including the model's thinking, a median latency of
-> **about 15 seconds**, and **76 cents** for all 100 questions on Gemini 3.8 Flash. The graph does the
+> "Cost: about **8,700** tokens per question including the model's thinking, a median latency of
+> **about 13 seconds**, and **78 cents** for all 100 questions on Gemini 3.8 Flash. The graph does the
 > counting, sorting and joining, so the LLM mostly decides what to ask and how to say it.
-> On the public set we measure **97.7%**, scored fact by fact, and our citations recover **96%** of the
+> On the public set we measure **96.2%**, scored fact by fact, and our citations recover **97.6%** of the
 > published supporting documents. The method is written into `metrics.json`."
 
 If asked why Gemini 3.8 Flash: we measured three models on the same public questions.
 - Gemini 4 Argon matched its accuracy at 6× the cost and 3× the latency.
 - Flash-Lite was faster but missed conflicting-source questions.
-- Two full public runs scored 97.4% and 97.2%, with all 50 statuses identical.
+- Four full public runs scored between 96.2% and 97.7%; two of them had identical statuses on all 50.
 
 **Reproduce a hidden answer on request:**
 `python -m r2.run questions_hidden.jsonl /tmp/repro.jsonl --only r2-0XX --fresh`, then compare it with

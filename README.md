@@ -23,13 +23,13 @@ deliverables into `submission/` and verifies them.
 
 | | Public (50) | Hidden (50) |
 |---|---|---|
-| Accuracy, fact by fact (our scorer, `r2/score.py`) | 97.7% (48 exact) | scored by the organisers |
-| Citations vs. published supporting docs | precision 91.7%, recall 96.4% | |
-| Status mix (answered / partial / not_in_corpus) | 44 / 2 / 4 | 42 / 2 / 6 |
-| Tokens per question (thinking included) | ~8.3k | ~8.7k |
-| Latency p50 / p95 | 15.6 s / 36.0 s | 14.9 s / 31.0 s |
-| TigerGraph queries / LLM calls per question | 3.4 / 2.3 | 3.5 / 2.4 |
-| Cost | $0.37 | $0.39 |
+| Accuracy, fact by fact (our scorer, `r2/score.py`) | 96.2% (46 exact) | scored by the organisers |
+| Citations vs. published supporting docs | precision 91.5%, recall 97.6% | |
+| Status mix (answered / partial / not_in_corpus) | 44 / 2 / 4 | 44 / 1 / 5 |
+| Tokens per question (thinking included) | ~8.5k | ~8.9k |
+| Latency p50 / p95 | 13.4 s / 37.6 s | 13.2 s / 24.4 s |
+| TigerGraph queries / LLM calls per question | 3.4 / 2.4 | 3.8 / 2.3 |
+| Cost | $0.38 | $0.40 |
 
 ---
 
@@ -169,15 +169,14 @@ fresh recomputation.
 * Same model and settings for both runs; settings recorded in `*.meta.json` and `metrics.json`.
 
 **Run notes (stated so nothing has to be discovered):**
-- Both answer files come from one full run each of `./run.sh` on the same code and settings
-  (`gemini-3.8-flash`, temperature 0, seed 7, 4 workers). The query log holds exactly those runs.
-- In the public run, one LLM request timed out (`r2-pub-034`), and the agent recorded the failure as
-  `not_in_corpus`. We then added the timeout retry and the "never save an LLM failure" guard described
-  above, and re-ran only that question. Neither change touches how answers are produced.
+- Both answer files come from one clean, uninterrupted run each of `./run.sh` on the tagged code and
+  settings (`gemini-3.8-flash`, temperature 0, seed 7, 4 workers), with no retried or re-run
+  questions. The query log holds exactly those two runs.
 - The public set was also our development set: model choice and the general fixes were measured on it.
-  Two full public runs before the final one scored 97.4% and 97.2%. All 50 statuses were identical
-  between those two runs; only the wording differed. Hosted LLMs are not bit-for-bit deterministic, even
-  at temperature 0. The TigerGraph steps are deterministic.
+  Three full public runs on Gemini 3.8 Flash scored 97.4%, 97.2% and 97.7%; the submitted run, on the
+  final code, scored 96.2%. That spread is the run-to-run variation of a hosted LLM, which is not
+  bit-for-bit deterministic even at temperature 0. Statuses are stable: two earlier runs agreed on all
+  50. The TigerGraph steps are deterministic.
 - Our first submission used Groq `openai/gpt-oss-120b` on a free tier (92.5% public, citation recall
   81.5%). Its answers and query log are kept in `outputs/archive/groq_2026-11-28/` and
   `logs/archive/`.
