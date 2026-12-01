@@ -21,4 +21,4 @@ echo
 echo "submission/ is ready:"
 ls -la submission
 echo
-echo "Remaining manual steps: commit, then  git tag -a round2-submission -m 'Round 2 submission' && git push --tags"
+echo "Submission tag: round2-submission-v2 (already on GitHub). For a new submission, commit, then tag a new name and push it."
