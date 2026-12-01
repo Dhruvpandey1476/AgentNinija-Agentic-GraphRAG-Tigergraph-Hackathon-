@@ -81,6 +81,39 @@ def _plain(obj):
     return obj
 
 
+_GENERIC_KEYS = {"men", "women", "mixed", "men s", "women s", "open", "team", "individual"}
+
+
+def evidence_citations(answer, evidence, cap=40):
+    """Documents behind the structured result rows the answer actually uses:
+    a row counts when every one of its keys (entity name, NOC, event name,
+    year) appears in the answer. Zero tokens; deterministic."""
+    def flat(o):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                yield str(k)
+                yield from flat(v)
+        elif isinstance(o, list):
+            for v in o:
+                yield from flat(v)
+        elif o is not None and not isinstance(o, bool):
+            yield str(o)
+    text = " " + name_key(" ".join(flat(answer))) + " "
+    out = []
+    for keys, docs in evidence:
+        ks = [name_key(k) for k in keys if k]
+        noc = [k for k in keys if k and len(k) == 3 and k.isalpha() and k.isupper()]
+        if not ks or any(k in _GENERIC_KEYS or (len(k) < 5 and not k.isdigit() and len(noc) == 0) for k in ks):
+            continue
+        if all(f" {k} " in text for k in ks):
+            for d in docs:
+                if d not in out:
+                    out.append(d)
+        if len(out) >= cap:
+            break
+    return out
+
+
 class Trace:
     def __init__(self):
         self.steps = []
@@ -161,7 +194,11 @@ class Agent:
                                "returns it: call the relevant tools first.")
                 elif not verified and cand.get("status") != "not_in_corpus" and not last_round:
                     t0 = time.perf_counter()
-                    ev_key = " " + name_key(" ".join(evidence)) + " "
+                    # tool results are JSON text: turn escaped line breaks / quotes back into
+                    # spaces, or "\nKateryna" would normalise to "nkateryna" and a real name
+                    # at the start of a line would look ungrounded
+                    raw = re.sub(r'\\[ntr"\\/]', " ", " ".join(evidence))
+                    ev_key = " " + name_key(raw) + " "
                     bad = ungrounded_names(cand.get("answer"), ev_key)
                     verified = True
                     trace.add(tool="verify_grounding", tigergraph=False, ms=int((time.perf_counter() - t0) * 1000),
@@ -256,5 +293,9 @@ class Agent:
             c = str(c).strip()
             if c in tools.seen_docs and c not in cites:
                 cites.append(c)        # only documents the tools actually returned
+        if status != "not_in_corpus":
+            for d in evidence_citations(answer, tools.evidence):
+                if d in tools.seen_docs and d not in cites:
+                    cites.append(d)
         return {"status": status, "answer": answer,
                 "explanation": _plain(str(final.get("explanation", "")).strip()), "citations": cites}

@@ -197,6 +197,10 @@ class Tools:
         self.tg = tg
         self.trace_hook = trace_hook       # fn(tool_name, entry) -> None
         self.seen_docs = set()             # doc_ids shown to the LLM (for citations)
+        # (keys, doc_ids): the documents behind one structured result row. If
+        # the final answer names every key of a row, its documents are cited
+        # (see Agent._finalise). Keys are entity names, NOCs, event names, years.
+        self.evidence = []
 
     def q(self, tool, query, params):
         try:
@@ -245,6 +249,8 @@ class Tools:
         for r in rows[:limit]:
             self.seen_docs.add(r["doc_id"])
             lines.append(_event_line(r))
+            keys = [r["event_name"]] if year else [r["event_name"], str(r.get("year", ""))]
+            self.evidence.append((keys, [r["doc_id"]]))
         out = {"matched_events": len(rows), "rows": lines}
         if len(rows) > limit:
             out["truncated"] = f"showing {limit} of {len(rows)}"
@@ -283,6 +289,7 @@ class Tools:
                "rows": [_event_line(r) for r in rows]}
         for r in rows:
             self.seen_docs.add(r["doc_id"])
+            self.evidence.append(([str(r["year"])], [r["doc_id"]]))
         for f in ("nations", "competitors"):
             valid = [r for r in rows if r.get(f, -1) >= 0]
             if valid:
@@ -309,6 +316,7 @@ class Tools:
             evs = sorted(r.get("events", []))
             for e in evs:
                 self.seen_docs.add(e.split(" | ")[-1])
+            self.evidence.append(([str(r.get("code") or r.get("v_id"))], [e.split(" | ")[-1] for e in evs]))
             out_rows.append({"noc": r.get("code") or r.get("v_id"), "count": r.get("medals"),
                              "events": evs if len(rows) <= 12 or r is rows[0] else evs[:3]})
         return {"events_scanned": scanned, "medal": medal or "all", "table": out_rows[:25]}
@@ -324,6 +332,7 @@ class Tools:
             evs = sorted(r.get("events", []))
             for e in evs:
                 self.seen_docs.add(e.split(" | ")[-1])
+            self.evidence.append(([r.get("name") or ""], [e.split(" | ")[-1] for e in evs]))
             out.append({"athlete": r.get("name"), "count": r.get("medals"), "events": evs})
         return {"athletes": out, "note": "Individual events only (team medal strings are not split)."}
 
@@ -338,6 +347,7 @@ class Tools:
                 years = sorted(r.get("years", {}).get(ev, []))
                 docs = sorted(r.get("docs", {}).get(ev, []))
                 self.seen_docs.update(docs)
+                self.evidence.append(([r.get("name") or ""], docs))
                 out.append({"athlete": r.get("name"), "event": ev, "years": years, "docs": docs})
         out.sort(key=lambda x: (x["event"], x["athlete"]))
         return {"repeat_champions": out,

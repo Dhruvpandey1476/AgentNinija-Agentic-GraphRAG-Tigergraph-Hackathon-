@@ -108,11 +108,16 @@ picked and why.
 
 Run `python -m r2.check answers_public.jsonl answers_hidden.jsonl` live: it prints **OK**.
 
-> "Cost: about **7,600** tokens per question, a median latency of **about 4 seconds** (excluding free-tier rate-limit waits, which `metrics.json` reports separately),
-> about **13 cents** for all 100 questions. The graph does the counting, sorting and joining,
-> so the LLM mostly decides what to ask and how to say it.
-> On the public set we measure **92.5%**, scored fact by fact; the method is written
-> into `metrics.json`."
+> "Cost: about **8,500** tokens per question including the model's thinking, a median latency of
+> **about 15 seconds**, and **76 cents** for all 100 questions on Gemini 3.8 Flash. The graph does the
+> counting, sorting and joining, so the LLM mostly decides what to ask and how to say it.
+> On the public set we measure **97.7%**, scored fact by fact, and our citations recover **96%** of the
+> published supporting documents. The method is written into `metrics.json`."
+
+If asked why Gemini 3.8 Flash: we measured three models on the same public questions.
+- Gemini 4 Argon matched its accuracy at 6× the cost and 3× the latency.
+- Flash-Lite was faster but missed conflicting-source questions.
+- Two full public runs scored 97.4% and 97.2%, with all 50 statuses identical.
 
 **Reproduce a hidden answer on request:**
 `python -m r2.run questions_hidden.jsonl /tmp/repro.jsonl --only r2-0XX --fresh`, then compare it with
@@ -161,5 +166,8 @@ Every TigerGraph step's `call_id` and timestamp match `logs/tigergraph_queries.j
 **"What are the weaknesses?"**
 - Team medal strings in the source infoboxes have no separators, so team medals are found by matching a
   name inside the string rather than through athlete edges.
-- Hosted LLMs at temperature 0 can still vary slightly between runs.
+- Hosted LLMs at temperature 0 can still vary slightly between runs (wording, not status: two full
+  public runs gave identical statuses for all 50 questions).
+- Latency is about 15 s per question, mostly the model's thinking. A faster model (Flash-Lite, ~5 s)
+  cost us accuracy on conflicting-source questions, so we chose accuracy.
 - The authority hint is a heuristic: it guides the model, it doesn't decide.

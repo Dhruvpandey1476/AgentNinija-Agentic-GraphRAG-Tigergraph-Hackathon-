@@ -23,3 +23,8 @@ outputs/*.log
 outputs/chunk_vectors_*.pkl
 outputs/ollama.log
 .env.*.bak
+
+# development experiments (model comparison runs)
+outputs/exp/
+outputs/exp_*.out
+logs/exp/

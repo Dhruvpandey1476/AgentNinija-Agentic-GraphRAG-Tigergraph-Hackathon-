@@ -19,6 +19,18 @@ readable trace; `python -m r2.demo` serves the same agent at http://localhost:80
 call and TigerGraph query, checks, citations, tokens, latency). `./make_submission.sh` gathers the
 deliverables into `submission/` and verifies them.
 
+**Submitted runs** (`gemini-3.8-flash`, all numbers recomputable from the answer files; see `metrics.json`):
+
+| | Public (50) | Hidden (50) |
+|---|---|---|
+| Accuracy, fact by fact (our scorer, `r2/score.py`) | 97.7% (48 exact) | scored by the organisers |
+| Citations vs. published supporting docs | precision 91.7%, recall 96.4% | |
+| Status mix (answered / partial / not_in_corpus) | 44 / 2 / 4 | 42 / 2 / 6 |
+| Tokens per question (thinking included) | ~8.3k | ~8.7k |
+| Latency p50 / p95 | 15.6 s / 36.0 s | 14.9 s / 31.0 s |
+| TigerGraph queries / LLM calls per question | 3.4 / 2.3 | 3.5 / 2.4 |
+| Cost | $0.37 | $0.39 |
+
 ---
 
 ## 1. How documents become graph data
@@ -95,7 +107,11 @@ sport's event vocabulary (so "floor *exercise*" → `Women's floor`, but "women'
    * **grounding**: every multi-word name in the answer must occur in some tool result; an answer naming
      anyone the graph never returned is sent back once with the offending names (this stops the model
      "remembering" a real-world winner for an edition the corpus lacks);
-   * citations are filtered to documents the tools actually returned.
+   * citations are filtered to documents the tools actually returned;
+   * **evidence-linked citations**: structured tools record which documents back each result row
+     (a nation's medal events, an athlete's wins, one edition of an event). When the final answer names
+     that row's nation / athlete / event / year, the row's documents are cited automatically. The model
+     answers "JPN, 8 golds", and the 8 event articles behind those golds are cited without extra tokens.
 
 The evidence policy lives in the system prompt (`r2/prompts.py`) and is general: corpus over world
 knowledge; signed official decisions over scoreboards, schedules, feeds, media and blogs; **later
@@ -124,15 +140,23 @@ fresh recomputation.
 * Python 3.12, `pip install -r requirements.lock` (exact versions; `build.sh` does this).
 * `cp .env.example .env`, then fill in TigerGraph (Savanna host + secret, or Community Edition host/ports)
   and one LLM provider key. Any OpenAI-compatible endpoint works (`LLM_PROVIDER` =
-  groq | openai | openrouter | anthropic | gemini | together | ollama | custom); default
-  `openai/gpt-oss-120b` on Groq. Prices for `metrics.json` cost are `PRICE_INPUT_PER_M` / `PRICE_OUTPUT_PER_M`.
+  gemini | groq | openai | openrouter | anthropic | together | ollama | custom). The default, and the
+  model of the submitted runs, is **`gemini-3.8-flash`** (`GEMINI_API_KEY`). Cost in `metrics.json` uses
+  each preset's list price, or `PRICE_INPUT_PER_M` / `PRICE_OUTPUT_PER_M` when set. Gemini's billed thinking
+  tokens are counted as output tokens.
+  The project's `.env` overrides variables already set in the shell, so a stale `TG_HOST` from another
+  project can't redirect a run.
   Optional: `LLM_FALLBACK_KEYS` (comma-separated keys for the **same** provider and model) is used in order
   when a key hits a per-day quota. `LLM_TOKENS_PER_MINUTE` paces calls under a per-minute limit.
+  `RUN_WORKERS` (default 4) answers several questions in parallel, each worker with its own TigerGraph
+  client; answers and traces are the same as a one-at-a-time run.
 * Run safety:
   * `r2.run` checks TigerGraph with one installed query before it spends any LLM tokens.
   * If every TigerGraph call for a question fails (for example, the workspace is suspended), or every LLM
     key is out of quota, the run stops without saving that answer. Re-running the same command resumes at
     that question.
+  * LLM timeouts and connection errors are retried. If an LLM call still fails, the question is asked
+    again (up to 3 times). An infrastructure failure is never recorded as a `not_in_corpus` answer.
 * Offline tests (no TigerGraph, no LLM): `R2_CORPUS=corpus.jsonl pytest tests/test_r2.py`.
   `tests/fake_tigergraph.py` is an in-memory emulation of the installed queries used **only** by tests and
   prompt development; `run.sh` always talks to TigerGraph.
@@ -145,19 +169,20 @@ fresh recomputation.
 * Same model and settings for both runs; settings recorded in `*.meta.json` and `metrics.json`.
 
 **Run notes (stated so nothing has to be discovered):**
-- The public set was also our development set. 35 public answers come from the first full run. The other
-  15 were re-run after three general fixes:
-  - sentence-level passage selection for long articles;
-  - prompt rules on companion figures and unconfirmed claims;
-  - normalising typographic characters.
-- The hidden set was run once with that code. One extra general guard was added afterwards (an empty
-  answer is always `not_in_corpus`), and only `r2-025`, which tripped it, was re-run.
-- A fresh full re-run of the public set on the final code, stopped at 29/50 by the LLM provider's daily
-  quota, scored 86.8% against 97.7% on the same 29 questions. Hosted LLMs are not bit-for-bit
-  deterministic even at temperature 0 with a fixed seed.
-- The TigerGraph steps are deterministic.
-- Rate-limit waits are recorded per LLM step (`rate_limit_wait_ms`). `metrics.json` reports latency
-  both with and without these waits.
+- Both answer files come from one full run each of `./run.sh` on the same code and settings
+  (`gemini-3.8-flash`, temperature 0, seed 7, 4 workers). The query log holds exactly those runs.
+- In the public run, one LLM request timed out (`r2-pub-034`), and the agent recorded the failure as
+  `not_in_corpus`. We then added the timeout retry and the "never save an LLM failure" guard described
+  above, and re-ran only that question. Neither change touches how answers are produced.
+- The public set was also our development set: model choice and the general fixes were measured on it.
+  Two full public runs before the final one scored 97.4% and 97.2%. All 50 statuses were identical
+  between those two runs; only the wording differed. Hosted LLMs are not bit-for-bit deterministic, even
+  at temperature 0. The TigerGraph steps are deterministic.
+- Our first submission used Groq `openai/gpt-oss-120b` on a free tier (92.5% public, citation recall
+  81.5%). Its answers and query log are kept in `outputs/archive/groq_2026-11-28/` and
+  `logs/archive/`.
+- Rate-limit waits, if any, are recorded per LLM step (`rate_limit_wait_ms`). `metrics.json` reports
+  latency both with and without them.
 
 ## Repository map
 

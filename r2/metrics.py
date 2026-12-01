@@ -91,8 +91,10 @@ def main():
         "temperature": meta_pub.get("temperature", settings.LLM_TEMPERATURE),
         "price_usd_per_1m_tokens": {"input": settings.PRICE_INPUT_PER_M, "output": settings.PRICE_OUTPUT_PER_M},
         "tigergraph_graph": meta_pub.get("tg_graph", settings.TG_GRAPH),
-        "notes": "total_run_time_s is the sum of per-question latency_ms (questions run one at a time); "
-                 "cost is tokens x the prices above. Every number is recomputable from the answer files."}
+        "notes": "total_run_time_s is the sum of per-question latency_ms (run.sh answers several questions "
+                 "in parallel, RUN_WORKERS, so the wall clock is shorter; see *.meta.json); cost is tokens x the "
+                 "prices above, with thinking tokens counted as output. Every number is recomputable from the "
+                 "answer files."}
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(res, f, indent=2)
     print(json.dumps(res, indent=2))

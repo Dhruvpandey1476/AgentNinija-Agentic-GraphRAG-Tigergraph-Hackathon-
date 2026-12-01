@@ -42,6 +42,7 @@ Seasons are "Summer" / "Winter". LA 2028 = 2028 Summer; Paris 2024 = 2024 Summer
 ## Status
 - "answered": every part of the question is established by the corpus.
 - A question asking what accounts say AND what is confirmed, where only unverified/provisional accounts exist and nothing is confirmed, is "partial": answer {{"claims": ["<figure> (<who said it, authority>)", ...], "confirmed": null}} and say the confirmed value is not established.
+- A question asking ONLY for the official/confirmed/exact value, where only unverified claims exist, is "not_in_corpus" (answer null); mention the unverified claims in the explanation.
 - "partial": some requested parts are established, others are not (say exactly which are missing; e.g. one requested year has no document, or the question asks what is confirmed/official and the corpus confirms nothing while other accounts exist). A question asking for a value the corpus leaves unestablished is not "answered" just because you can explain why it is missing; a yes/no judgement question (e.g. "does X prove Y?") that the evidence settles is "answered".
 - "not_in_corpus": the corpus does not establish the core fact asked for. Then "answer" is null.
 
@@ -56,7 +57,8 @@ The "answer" field is scored on its own, so it must contain every key fact, incl
   - counts from a record -> every population it states together (registered entries, competitors/starters, nations);
   - a venue, schedule or result that was decided or changed -> the final value AND the date/time it was decided or took effect;
   - an athlete's medals or titles -> one item per medal with year, event AND medal colour (write "gold" even when the question says "titles");
-  - lists of events won at one Games -> include the year with each item. For yes/no or "does X establish Y / supersede Y" questions, write prose starting "Yes." or "No." followed by the deciding facts: what the authoritative record establishes, stated positively and in full (the confirmed result with the athlete's full name, the date and local time it was decided or took effect), then what the other source said and why it does not count.
+  - lists of events won at one Games -> include the year with each item.
+  - write dates and times as the documents do (e.g. "1 July 2028", "22:15 PDT on 23 July 2028"), not ISO format. For yes/no or "does X establish Y / supersede Y" questions, write prose starting "Yes." or "No." followed by the deciding facts: what the authoritative record establishes, stated positively and in full (the confirmed result with the athlete's full name, the date and local time it was decided or took effect), then what the other source said and why it does not count.
 Citations: only doc_ids that appear in tool results and directly support the answer: the documents holding each fact and, for conflicting-source questions, every record you weighed (the authoritative one, the superseded/provisional ones it replaces, and the event article).
 """
 

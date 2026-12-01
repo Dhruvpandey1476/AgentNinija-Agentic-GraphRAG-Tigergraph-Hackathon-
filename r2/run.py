@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 import time
 import uuid
 
@@ -77,6 +78,8 @@ def main():
     ap.add_argument("--json", action="store_true", help="with --ask: print the raw record")
     ap.add_argument("--fresh", action="store_true", help="ignore existing answers and start over")
     ap.add_argument("--only", help="comma-separated qids to (re)run")
+    ap.add_argument("--workers", type=int, default=int(os.environ.get("RUN_WORKERS", "4")),
+                    help="questions answered in parallel (each worker has its own TigerGraph client)")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -113,30 +116,15 @@ def main():
             "tg_graph": settings.TG_GRAPH,
             "price_input_per_m": settings.PRICE_INPUT_PER_M, "price_output_per_m": settings.PRICE_OUTPUT_PER_M}
     t0 = time.time()
-    for i, q in enumerate(qs, 1):
-        qid = q.get("qid", f"q{i}")
-        if qid in done and not (only and qid in only):
-            continue
-        if only and qid not in only:
-            continue
-        try:
-            out = agent.answer(q["question"], qid=qid, run_id=run_id)
-        except QuotaExhausted as e:
-            print(f"\n[stop] every LLM key is out of its daily quota ({str(e)[:120]}).\n"
-                  f"       {len(done)} answers are saved. Add a key to LLM_FALLBACK_KEYS in .env and re-run "
-                  f"the same command: it resumes at {qid}.", flush=True)
-            sys.exit(3)
-        tg_steps = [s for s in out["trace"] if s.get("tigergraph")]
-        if tg_steps and not any(s.get("ok") for s in tg_steps):
-            print(f"\n[stop] every TigerGraph call for {qid} failed (workspace stopped or unreachable?). "
-                  f"The answer was NOT saved; {len(done)} answers are kept. Start the workspace and re-run "
-                  f"the same command to resume.", flush=True)
-            sys.exit(4)
-        rec = to_record(q, out)
-        done[qid] = rec
-        print(f"[{i}/{len(qs)}] {qid} {rec['status']:<13} {rec['latency_ms']:>6} ms "
-              f"{rec['input_tokens'] + rec['output_tokens']:>6} tok  {json.dumps(rec['answer'], ensure_ascii=False)[:110]}",
-              flush=True)
+    todo = [(i, q) for i, q in enumerate(qs, 1)
+            if (not only or q.get("qid", f"q{i}") in only) and (q.get("qid", f"q{i}") not in done or only)]
+    workers = max(1, min(args.workers, len(todo) or 1))
+    meta["workers"] = workers
+    lock = threading.Lock()
+    stop = {"msg": None}
+    agents = [agent] + [build_agent() for _ in range(workers - 1)]   # one TigerGraph client each
+
+    def save():
         # rewrite in question order so the file is always complete and ordered
         with open(args.answers + ".tmp", "w", encoding="utf-8") as f:
             for qq in qs:
@@ -144,6 +132,58 @@ def main():
                 if k in done:
                     f.write(json.dumps(done[k], ensure_ascii=False) + "\n")
         os.replace(args.answers + ".tmp", args.answers)
+
+    def work(slot):
+        ag = agents[slot]
+        while True:
+            with lock:
+                if stop["msg"] or not todo:
+                    return
+                i, q = todo.pop(0)
+            qid = q.get("qid", f"q{i}")
+            out = None
+            for attempt in range(3):
+                try:
+                    out = ag.answer(q["question"], qid=qid, run_id=run_id)
+                except QuotaExhausted as e:
+                    with lock:
+                        stop["msg"] = (f"every LLM key is out of its daily quota ({str(e)[:120]}). Add a key to "
+                                       f"LLM_FALLBACK_KEYS in .env and re-run the same command to resume.")
+                    return
+                # an LLM call that failed after its own retries (timeout, outage) is an
+                # infrastructure failure, not an answer: ask the question again
+                if not any(s.get("tool") == "llm_error" for s in out["trace"]):
+                    break
+                with lock:
+                    print(f"[retry] {qid}: LLM call failed ({out['explanation'][:90]}); attempt {attempt + 2}/3",
+                          flush=True)
+            if any(s.get("tool") == "llm_error" for s in out["trace"]):
+                with lock:
+                    stop["msg"] = (f"the LLM API kept failing for {qid}; that answer was NOT saved. "
+                                   "Re-run the same command to resume.")
+                return
+            tg_steps = [s for s in out["trace"] if s.get("tigergraph")]
+            if tg_steps and not any(s.get("ok") for s in tg_steps):
+                with lock:
+                    stop["msg"] = (f"every TigerGraph call for {qid} failed (workspace stopped or unreachable?). "
+                                   "That answer was NOT saved. Start the workspace and re-run the same command.")
+                return
+            rec = to_record(q, out)
+            with lock:
+                done[qid] = rec
+                print(f"[{i}/{len(qs)}] {qid} {rec['status']:<13} {rec['latency_ms']:>6} ms "
+                      f"{rec['input_tokens'] + rec['output_tokens']:>6} tok  "
+                      f"{json.dumps(rec['answer'], ensure_ascii=False)[:110]}", flush=True)
+                save()
+
+    threads = [threading.Thread(target=work, args=(k,)) for k in range(workers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    if stop["msg"]:
+        print(f"\n[stop] {stop['msg']}\n       {len(done)} answers are saved.", flush=True)
+        sys.exit(3)
     meta["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     meta["wall_clock_s"] = round(time.time() - t0, 1)
     meta["answered_in_file"] = len(done)

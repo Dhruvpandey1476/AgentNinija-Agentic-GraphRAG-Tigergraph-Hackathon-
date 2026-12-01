@@ -94,13 +94,25 @@ def score_file(gold_path, ans_path):
     gold = {json.loads(l)["qid"]: json.loads(l) for l in open(gold_path, encoding="utf-8") if l.strip()}
     ans = {json.loads(l)["qid"]: json.loads(l) for l in open(ans_path, encoding="utf-8") if l.strip()}
     rows = []
+    cp, cr = [], []
     for qid, g in gold.items():
         s, hit, miss = score_one(g, ans.get(qid))
-        rows.append({"qid": qid, "score": round(s, 3), "gold_status": g.get("status"),
-                     "status": (ans.get(qid) or {}).get("status"), "missing": [str(m) for m in miss][:8]})
+        row = {"qid": qid, "score": round(s, 3), "gold_status": g.get("status"),
+               "status": (ans.get(qid) or {}).get("status"), "missing": [str(m) for m in miss][:8]}
+        gd, ours = set(g.get("gold_doc_ids") or []), set((ans.get(qid) or {}).get("citations") or [])
+        if gd:   # citation precision / recall against the published supporting documents
+            row["cite_p"] = round(len(gd & ours) / len(ours), 3) if ours else 0.0
+            row["cite_r"] = round(len(gd & ours) / len(gd), 3)
+            cp.append(row["cite_p"])
+            cr.append(row["cite_r"])
+        rows.append(row)
     acc = sum(r["score"] for r in rows) / max(1, len(rows))
-    return {"accuracy_pct": round(100 * acc, 1), "exact": sum(1 for r in rows if r["score"] >= 0.999),
-            "questions": len(rows), "per_question": rows}
+    out = {"accuracy_pct": round(100 * acc, 1), "exact": sum(1 for r in rows if r["score"] >= 0.999),
+           "questions": len(rows), "per_question": rows}
+    if cp:
+        out["citation_precision_pct"] = round(100 * sum(cp) / len(cp), 1)
+        out["citation_recall_pct"] = round(100 * sum(cr) / len(cr), 1)
+    return out
 
 
 def main():
@@ -115,7 +127,8 @@ def main():
         if a.v or row["score"] < 0.999:
             print(f"{row['qid']}  {row['score']:.2f}  gold={row['gold_status']:<13} ours={row['status']}  "
                   f"missing={row['missing']}")
-    print(f"accuracy {r['accuracy_pct']}%  exact {r['exact']}/{r['questions']}")
+    print(f"accuracy {r['accuracy_pct']}%  exact {r['exact']}/{r['questions']}  "
+          f"citations P {r.get('citation_precision_pct')}% R {r.get('citation_recall_pct')}%")
 
 
 if __name__ == "__main__":

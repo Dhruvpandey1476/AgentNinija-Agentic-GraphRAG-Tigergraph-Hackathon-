@@ -78,7 +78,7 @@ class LLM:
             kw["seed"] = settings.LLM_SEED
         if json_mode and settings.LLM_PROVIDER not in ("anthropic", "ollama"):
             kw["response_format"] = {"type": "json_object"}
-        if settings.LLM_REASONING_EFFORT and re.search(r"gpt-oss|o\d|gpt-5", self.model):
+        if settings.LLM_REASONING_EFFORT and re.search(r"gpt-oss|o\d|gpt-5|gemini", self.model):
             extra["reasoning_effort"] = settings.LLM_REASONING_EFFORT
         if extra:
             kw["extra_body"] = extra
@@ -91,8 +91,13 @@ class LLM:
             try:
                 r = self.client.chat.completions.create(**kw)
                 u = r.usage
-                tin += getattr(u, "prompt_tokens", 0) or 0
-                tout += getattr(u, "completion_tokens", 0) or 0
+                p_tok = getattr(u, "prompt_tokens", 0) or 0
+                c_tok = getattr(u, "completion_tokens", 0) or 0
+                t_tok = getattr(u, "total_tokens", 0) or 0
+                tin += p_tok
+                # Some providers (Gemini's OpenAI endpoint) leave billed thinking
+                # tokens out of completion_tokens; they are in total_tokens.
+                tout += max(c_tok, t_tok - p_tok)
                 with _pace_lock:
                     _window.append((time.time(), (getattr(u, "total_tokens", 0) or 0)))
                 text = r.choices[0].message.content or ""
@@ -125,7 +130,9 @@ class LLM:
                     if self._next_key():
                         continue
                     raise QuotaExhausted(msg[:300])
-                if status in (429, 500, 502, 503, 504) or "rate" in msg.lower() or "timeout" in msg.lower():
+                transient = type(e).__name__ in ("APITimeoutError", "APIConnectionError") or re.search(
+                    r"rate|timeout|timed out|connection|unavailable|overloaded", msg.lower())
+                if status in (429, 500, 502, 503, 504) or transient:
                     wait = _retry_after(e) or min(60, 4 * 2 ** attempt)
                     time.sleep(wait)
                     self.last_wait_ms += int(wait * 1000)
