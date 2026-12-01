@@ -28,3 +28,6 @@ outputs/ollama.log
 outputs/exp/
 outputs/exp_*.out
 logs/exp/
+
+# private presenter notes (kept locally, not published)
+docs/DEMO_SCRIPT.md
