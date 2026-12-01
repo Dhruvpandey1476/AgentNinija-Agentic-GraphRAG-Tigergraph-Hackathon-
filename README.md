@@ -15,9 +15,16 @@ python -m r2.check answers_public.jsonl answers_hidden.jsonl   # verify traces /
 ```
 
 Live judging: `python -m r2.run --ask "Who won the women's omnium at LA 2028?"` prints the answer with a
-readable trace; `python -m r2.demo` serves the same agent at http://localhost:8028 (question box, every LLM
-call and TigerGraph query, checks, citations, tokens, latency). `./make_submission.sh` gathers the
-deliverables into `submission/` and verifies them.
+readable trace. `python -m r2.demo` serves the same agent at http://localhost:8028:
+- live TigerGraph status and graph size;
+- one example question per challenge type;
+- the formatted answer with its status;
+- every LLM call and TigerGraph query in a timed trace;
+- the zero-token checks, plus tokens, latency and cost;
+- citations that open the source document, read from TigerGraph.
+
+`./make_submission.sh` gathers the deliverables into `submission/` and verifies them. The submitted code
+is tagged **`round2-submission-v2`**.
 
 **Submitted runs** (`gemini-3.8-flash`, all numbers recomputable from the answer files; see `metrics.json`):
 
@@ -95,7 +102,8 @@ sport's event vocabulary (so "floor *exercise*" → `Women's floor`, but "women'
 
 ## 3. How the agent decides what to do next
 
-`r2/agent.py`, one loop per question (≤ 5 rounds, temperature 0):
+`r2/agent.py`, one loop per question (≤ 5 rounds, `gemini-3.8-flash`, temperature 0; typically 2 LLM calls
+and 3–4 TigerGraph queries):
 
 1. **Plan** — the LLM reads the question and the tool catalogue and returns
    `{"plan": ..., "actions": [tool calls]}`. Independent calls are issued together and run concurrently.
@@ -128,7 +136,9 @@ nationality ≠ entered NOC; "no record of X" ≠ "X did not happen"; `answered`
 | `metrics.json` | `python -m r2.metrics` — computed **only** from the answer files (public accuracy via `r2/score.py`, method recorded in the file) |
 | `logs/tigergraph_queries.jsonl` | `r2/tg.py` — every installed-query call: UTC timestamp, call_id, qid, query, endpoint, params, rows, ms |
 | `outputs/graph_counts.json` | `build.sh` — vertex and edge counts by type, read back from TigerGraph |
-| `<answers>.meta.json` | model, temperature, seed, graph, prices for the run |
+| `<answers>.meta.json` | model, temperature, seed, reasoning effort, graph, prices, workers, wall clock for the run |
+| `submission/` | `make_submission.sh` — copies of the deliverables above, verified with `r2.check` |
+| `outputs/archive/`, `logs/archive/` | our earlier Groq submission (answers, metrics, query log), kept for comparison |
 
 Each TigerGraph trace step carries the same `call_id` and `ts` as its query-log line.
 `python -m r2.check` verifies: all fields present; trace tokens sum to the totals; LLM step times fit in
@@ -194,8 +204,20 @@ r2/tools.py                agent tools over installed queries
 r2/agent.py                plan / act / reflect / verify loop and trace
 r2/prompts.py              system prompt (evidence policy, tool catalogue)
 r2/llm.py                  OpenAI-compatible client with token accounting and retries
-r2/run.py, metrics.py, score.py, check.py
+r2/run.py                  question runner (resumable, parallel workers, run safety)
+r2/metrics.py, score.py    metrics.json; public scorer incl. citation precision/recall
+r2/check.py                pre-submission consistency check (fields, tokens, query log, metrics)
+r2/demo.py, r2/static/     live demo UI
 gsql/schema.gsql, gsql/queries.gsql
+make_submission.sh         gathers and verifies the deliverables in submission/
+scripts/experiment.sh      dev: run the public set with another model, outside the submission files
+scripts/compare.py         dev: compare answer files (accuracy, citations, tokens, latency, cost)
 tests/                     offline tests + query emulation for tests
-docs/round1/               Round 1 write-ups; src/, scripts/, dashboard/ are the Round 1 system
+docs/architecture_r2.svg   the diagram above
 ```
+
+Round 1 material is kept for reference and is not used by Round 2:
+- `docs/round1/` holds the write-ups.
+- The Round 1 system is in `src/`, `dashboard/` and `site/`, with its data in `data/`.
+- Its results are in `outputs/results_*`, `outputs/summary_*` and `outputs/submission_hidden.*`.
+- So are the other files in `scripts/`, apart from the two listed above.

@@ -104,7 +104,7 @@
   <text x="418" y="494" class="w">repeat_champions: Athlete–WON(gold)–Event–Series</text>
   <text x="418" y="516" class="w">games_neighbors: walk NEXT_EDITION / NEXT_GAMES</text>
   <text x="418" y="538" class="w">text_search: BM25 over Token–HAS_TOKEN–Document</text>
-  <text x="418" y="560" class="w">medal_table · event_trend · office_search · film_search</text>
+  <text x="418" y="560" class="w">medal_table · series_events · office_search · film_search</text>
   <text x="418" y="582" class="w">every call → logs/tigergraph_queries.jsonl</text>
 
   <!-- ============ column 3: agent ============ -->
@@ -116,7 +116,7 @@
   <line x1="1054" y1="176" x2="1054" y2="196" stroke="#5c5a55" stroke-width="1.6" marker-end="url(#arr)"/>
 
   <rect x="868" y="198" width="372" height="62" rx="10" fill="#f3f0ff" stroke="#d0bfff"/>
-  <text x="886" y="222" class="llm">PLAN · LLM</text>
+  <text x="886" y="222" class="llm">PLAN · LLM (Gemini 3.8 Flash)</text>
   <text x="886" y="244" class="s">choose tools, batch independent calls together</text>
 
   <line x1="1054" y1="260" x2="1054" y2="280" stroke="#5c5a55" stroke-width="1.6" marker-end="url(#arr)"/>
@@ -140,17 +140,18 @@
 
   <line x1="1054" y1="446" x2="1054" y2="466" stroke="#5c5a55" stroke-width="1.6" marker-end="url(#arr)"/>
 
-  <rect x="868" y="468" width="372" height="92" rx="10" fill="#ebfbee" stroke="#b2f2bb"/>
-  <text x="886" y="492" class="chk">VERIFY · zero tokens</text>
-  <text x="886" y="512" class="s">✓ at least one TigerGraph query was made</text>
-  <text x="886" y="530" class="s">✓ every name in the answer is in a tool result</text>
-  <text x="886" y="548" class="s">✓ citations ⊆ documents the tools returned</text>
+  <rect x="868" y="468" width="372" height="104" rx="10" fill="#ebfbee" stroke="#b2f2bb"/>
+  <text x="886" y="490" class="chk">VERIFY · zero tokens</text>
+  <text x="886" y="509" class="s">✓ at least one TigerGraph query was made</text>
+  <text x="886" y="526" class="s">✓ every name in the answer is in a tool result</text>
+  <text x="886" y="543" class="s">✓ citations ⊆ documents the tools returned</text>
+  <text x="886" y="560" class="s">✓ documents behind each result row it names are cited</text>
 
-  <line x1="1054" y1="560" x2="1054" y2="580" stroke="#5c5a55" stroke-width="1.6" marker-end="url(#arr)"/>
+  <line x1="1054" y1="572" x2="1054" y2="584" stroke="#5c5a55" stroke-width="1.6" marker-end="url(#arr)"/>
 
-  <rect x="868" y="582" width="372" height="56" rx="10" fill="#1d1d1b"/>
-  <text x="886" y="606" class="w" font-weight="700">answered | partial | not_in_corpus</text>
-  <text x="886" y="626" class="w">answer · explanation · citations · full trace</text>
+  <rect x="868" y="586" width="372" height="56" rx="10" fill="#1d1d1b"/>
+  <text x="886" y="610" class="w" font-weight="700">answered | partial | not_in_corpus</text>
+  <text x="886" y="630" class="w">answer · explanation · citations · full trace</text>
 
   <!-- ============ bottom: evidence policy ============ -->
   <rect x="40" y="656" width="1200" height="132" rx="12" fill="#fff4e6" stroke="#ffd8a8"/>
