@@ -1,9 +1,10 @@
 """Baseline pipelines for the 3-way comparison required by the brief.
 
   RAG       question -> ChromaDB vector search over corpus chunks -> one LLM call
-  GraphRAG  question -> fixed TigerGraph retrieval (in-graph BM25 search, then a
-            graph expansion from the events found to their linked source
-            records) -> one LLM call
+  GraphRAG  question -> deterministic entity linking (sport / Games / names, against
+            the graph's own vocabulary) -> fixed TigerGraph retrieval of the linked
+            subgraph (installed GSQL queries), in-graph BM25 passages and
+            event_dossier expansion to linked source records -> one LLM call
   (Agentic GraphRAG is r2/agent.py: the LLM plans its own tool calls in rounds.)
 
 All three use the same LLM, settings and answer format, and write the same answer
@@ -209,9 +210,53 @@ class RAG:
 
 
 # --------------------------------------------------------------------------- GraphRAG
+_NAME_SPAN = re.compile(r"\b[A-Z][\w'’.\-]*(?:\s+(?:de |van |von |der |da |dos |del |la |le )?[A-Z][\w'’.\-]*)+")
+_NOT_NAMES = {"summer", "winter", "olympics", "olympic", "games", "la", "paris", "los", "angeles", "milano",
+              "cortina", "which", "who", "what", "when", "where", "why", "how", "does", "did", "is", "are", "the",
+              "according", "give", "list", "trace", "exactly", "men's", "women's", "mixed"}
+
+
+def link_entities(question):
+    """Deterministic entity linking against the graph's own vocabulary (no LLM, no
+    question-specific rules): sports from the graph's Sport list, Games years and
+    season, and capitalised multi-word names."""
+    from r2.text import name_key
+    from r2.tools import SPORTS
+    qk = " " + name_key(question) + " "
+    qwords = set(qk.split())
+    sport = ""
+    for key, display in sorted(SPORTS.items(), key=lambda kv: -len(kv[1])):   # longest names first
+        dk = name_key(display)
+        if f" {dk} " in qk:
+            sport = key
+            break
+        # inflected forms by stem: 'judoka' (judo), 'fencers' (fenc-ing), 'wrestlers' (wrestl-ing),
+        # 'snowboarders' (snowboard-ing); 'weight' does not reach 'weightlift-ing'
+        w = dk.split()
+        stem = w[-1][:-3] if w[-1].endswith("ing") else w[-1]
+        if len(w) == 1 and len(stem) >= 4 and any(t.startswith(stem) for t in qwords):
+            sport = key
+            break
+    years = sorted({int(y) for y in re.findall(r"\b(19[89]\d|20[0-3]\d)\b", question)})
+    season = "Winter" if " winter " in qk else "Summer" if " summer " in qk else ""
+    names = []
+    for m in _NAME_SPAN.finditer(question):
+        span = re.sub(r"['’]s\b", "", m.group(0))           # possessive: "Kaori Icho's"
+        span = re.sub(r"-[a-z][\w-]*", "", span)             # attached modifier: "Ron Howard-directed"
+        words = [w for w in span.split() if w.lower().strip("'’") not in _NOT_NAMES]
+        if len(words) >= 2 and not any(name_key(w) in name_key(SPORTS.get(sport, "")) for w in words):
+            n = " ".join(words)
+            if n not in names:
+                names.append(n)
+    return {"sport": sport, "years": years[:4], "season": season, "names": names[:2]}
+
+
 class GraphRAG:
-    """Fixed, non-agentic retrieval from TigerGraph: the same installed queries the agent
-    uses, but always the same two steps and one LLM call."""
+    """Fixed, non-agentic GraphRAG: deterministic entity linking, then the subgraph around
+    the linked entities (structured event rows, medal table, an event's editions, athlete /
+    office / film records), in-graph BM25 passages, and the source records linked to LA 2028
+    events, all from installed TigerGraph queries. Always the same steps, ONE LLM call:
+    unlike the agent, it cannot choose a query, ask a follow-up or reflect."""
     name = "graphrag"
 
     def __init__(self, tg=None):
@@ -230,25 +275,68 @@ class GraphRAG:
                       ms=entry["ms"], ts=entry["ts"], call_id=entry["call_id"], ok=entry["ok"])
 
         tools = Tools(self.tg, hook)
+        ents = link_entities(question)
+        trace.add(tool="link_entities", tigergraph=False, ms=0, entities=ents)
         blocks = []
-        # 1. in-graph BM25 retrieval: best documents + passages + their source records
-        try:
-            hits = tools.search_text(question, k=6)
-        except Exception as e:
-            hits = {"error": str(e)[:200]}
-        blocks.append("[search_text]\n" + _clip_json(hits, 7000))
-        # 2. graph expansion: for the top Olympic event documents found, the event and every
-        #    source record linked to it directly or through its athletes (event_dossier)
-        event_ids = [h["doc_id"] for h in (hits.get("hits") or [])
-                     if h.get("kind") == "olympic_event"][:2] if isinstance(hits, dict) else []
-        for d in event_ids:
+
+        def get(label, fn, budget, **kw):
             try:
-                ev = tools.event_evidence(doc_id=d)
+                res = fn(**kw)
             except Exception as e:
-                ev = {"error": str(e)[:200]}
-            blocks.append(f"[event_evidence {d}]\n" + _clip_json(ev, 5000))
-        final, i, o = _answer(self.llm, trace, question, "\n\n".join(blocks), tools.seen_docs)
+                res = {"error": str(e)[:200]}
+            blocks.append(f"[{label}]\n" + _clip_json(res, budget))
+            return res
+
+        sport, years, season = ents["sport"], ents["years"], ents["season"]
+        event_docs = []
+        # 0. in-graph BM25 first; when the question names no sport, link it from the graph:
+        #    the sport of the best-matching Olympic event document
+        hits = get("search_text", tools.search_text, 6000, query=question, k=6)
+        hit_list = hits.get("hits") or [] if isinstance(hits, dict) else []
+        event_docs += [h["doc_id"] for h in hit_list if h.get("kind") == "olympic_event"]
+        if not sport:
+            from r2.tools import resolve_sport
+            for h in hit_list:
+                m = re.match(r"(.+?) at the \d{4} (Summer|Winter) Olympics", h.get("title", ""))
+                if h.get("kind") == "olympic_event" and m:
+                    sport = resolve_sport(m.group(1))
+                    season = season or m.group(2)
+                    ents["sport_from_graph"] = sport
+                    break
+        # 1. structured subgraph of the linked sport / Games
+        if sport and years:
+            for y in years:
+                res = get(f"events {sport} {y}", tools.find_events, 3500, sport=sport, event=question, year=y,
+                          season=season)
+                if not res.get("rows"):          # no single event matched: all of that sport at that Games
+                    res = get(f"events {sport} {y} (all)", tools.find_events, 4500, sport=sport, year=y,
+                              season=season, limit=40)
+                event_docs += [r.split(" | ")[0] for r in res.get("rows", [])][:3]
+            get(f"medal table {sport} {years[0]}", tools.medal_table, 2500, sport=sport, year=years[0],
+                season=season)
+        elif sport:
+            get(f"event editions {sport}", tools.event_trend, 4500, sport=sport, event=question,
+                season=season or "Summer")
+            get(f"repeat champions {sport}", tools.repeat_champions, 3500, sport=sport, season=season)
+        # 2. linked people / titles
+        for n in ents["names"]:
+            get(f"athlete {n}", tools.athlete_record, 2500, name=n)
+            get(f"office {n}", tools.office_search, 2000, person=n)
+            get(f"films {n}", tools.film_search, 1500, director=n)
+        # 3. graph expansion: LA 2028 events -> every linked source record (event_dossier)
+        seen = []
+        for d in event_docs:
+            if d.startswith("SYN-LA28-") and d not in seen and len(seen) < 2:
+                seen.append(d)
+                get(f"event_evidence {d}", tools.event_evidence, 5000, doc_id=d)
+        context = "\n\n".join(blocks)[:26000]
+        final, i, o = _answer(self.llm, trace, question, context, tools.seen_docs)
         out = _finalise(final, tools.seen_docs)
+        from r2.agent import evidence_citations
+        if out["status"] != "not_in_corpus":
+            for d in evidence_citations(out["answer"], tools.evidence):
+                if d in tools.seen_docs and d not in out["citations"]:
+                    out["citations"].append(d)
         return RAG._wrap(out, trace, t0, i, o)
 
 

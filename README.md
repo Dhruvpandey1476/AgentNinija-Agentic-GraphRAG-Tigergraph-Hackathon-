@@ -46,18 +46,22 @@ questions_public.jsonl`):
 | Pipeline | How it retrieves | Accuracy | Exact | Citations P / R | not_in_corpus correct | Tokens / q | Latency p50 / p95 | LLM calls / TigerGraph queries per q | Cost (50 q) |
 |---|---|---|---|---|---|---|---|---|---|
 | **RAG** | ChromaDB 0.5.15 vector search (gemini-embedding-001, 768-d, 30,483 chunks), top 8 chunks → 1 LLM call | 60.3% | 24 | 73.2% / 66.4% | 4/4 | 4,242 | 4.5 s / 11.7 s | 1 / 0 | $0.19 |
-| **GraphRAG** | fixed TigerGraph retrieval: in-graph BM25 `text_search` + `event_dossier` graph expansion → 1 LLM call | 59.1% | 23 | 74.3% / 61.4% | 4/4 | 4,085 | 7.9 s / 9.6 s | 1 / 5.4 | $0.18 |
+| **GraphRAG** | fixed, non-agentic: deterministic entity linking (sport / Games / names against the graph's own vocabulary), then the linked subgraph from installed GSQL queries (event rows, medal table, an event's editions, repeat champions, athlete / office / film records), in-graph BM25 passages, and `event_dossier` expansion to linked source records → 1 LLM call | 82.6% | 38 | 71.5% / 87.6% | 4/4 | 5,268 | 9.7 s / 14.8 s | 1 / 7.3 | $0.24 |
 | **Agentic GraphRAG** | the LLM plans its own TigerGraph tool calls in rounds, then zero-token verification (the submitted run) | **96.2%** | **46** | **91.5% / 97.6%** | 4/4 | 8,545 | 13.4 s / 37.6 s | 2.4 / 3.4 | $0.38 |
 
-What the gap is made of:
-- One fixed retrieval, by vectors or by graph text search, can't run a *counting* query ("which nation
-  won the most…"), walk *every edition* of an event, or decide it needs a second hop. Both baselines
-  land around 60%.
-- The agent picks the right installed GSQL query for each question (`medal_table`, `series_events`,
-  `event_dossier`…) and reflects when evidence is missing. That's +36 points for about twice the
-  tokens.
+What each step adds:
+- **RAG → GraphRAG (+22 points).** Text chunks can't answer "which nation won the most…" (a count across
+  events), "nations at each edition" (every edition of one event), or "who won the same event twice"
+  (athlete → event → series). The graph returns those facts as structured rows from GSQL, so the
+  LLM reads the answer instead of guessing it from a few chunks.
+- **GraphRAG → Agentic GraphRAG (+14 points).** GraphRAG always fetches the same neighbourhood with one
+  LLM call. The agent *chooses* the query each question needs, asks a follow-up when the first result
+  leaves a gap (e.g. finds the edition via `games_neighbors`, then its event), and is verified
+  before answering. That costs about 1.6× GraphRAG's tokens.
 - All three handle the four not-in-corpus questions honestly, because they share the same evidence
   policy and status rules.
+- The GraphRAG baseline was improved once, from BM25 + dossier only (59.1%) to entity-linked subgraph
+  retrieval, and then run once on all 50. The earlier version's results are in git history.
 
 ---
 

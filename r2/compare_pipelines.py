@@ -15,7 +15,8 @@ PIPELINES = [
     ("RAG", "outputs/pipelines/answers_public_rag.jsonl",
      "ChromaDB vector search (gemini-embedding-001, top 8 chunks) -> one LLM call"),
     ("GraphRAG", "outputs/pipelines/answers_public_graphrag.jsonl",
-     "fixed TigerGraph retrieval: in-graph BM25 search + event_dossier expansion -> one LLM call"),
+     "fixed, non-agentic: deterministic entity linking -> linked subgraph from installed GSQL queries + "
+     "in-graph BM25 + event_dossier expansion -> one LLM call"),
     ("Agentic GraphRAG", "answers_public.jsonl",
      "LLM plans its own TigerGraph tool calls in rounds, zero-token verification (submitted run)"),
 ]
