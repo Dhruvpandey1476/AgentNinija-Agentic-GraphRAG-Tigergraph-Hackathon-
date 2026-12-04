@@ -68,6 +68,27 @@ def system_prompt():
     return SYSTEM.format(tools=tool_block(), sports=sports)
 
 
+# Baseline pipelines (r2/baselines.py: RAG and non-agentic GraphRAG) answer in ONE call
+# from retrieved context. They get the same evidence policy, status and answer rules as
+# the agent, minus the tool-planning parts, so the three pipelines are compared fairly.
+_POLICY = SYSTEM[SYSTEM.index("## Weighing evidence"):SYSTEM.index("## Output")]
+_ANSWER_RULES = SYSTEM[SYSTEM.index("Answer rules:"):]
+ANSWER_ONLY_SYSTEM = (
+    "You answer questions using ONLY the context given with the question, retrieved from a fixed corpus of "
+    "3,530 documents: Olympic event articles (Summer and Winter Games 1988-2026 from Wikipedia, plus FICTIONAL "
+    "Los Angeles 2028 events), fictional LA 2028 source records (scoreboards, jury decisions, schedules, "
+    "registrations, bulletins, blogs, emails), films and politicians.\n\n"
+    "THE CONTEXT IS THE ONLY SOURCE OF TRUTH. Never use your own knowledge of the real world: if a fact is not "
+    "in the context, it is not known. An invented answer scores zero; an honest \"not in corpus\" scores.\n\n"
+    + _POLICY
+    + "## Output\nRespond with ONE JSON object:\n"
+      '  {"final": {"status": "answered|partial|not_in_corpus", "answer": <string, number, list or object; null if '
+      'not_in_corpus>, "explanation": "<2-4 sentences: how the answer was reached, which sources were trusted and '
+      'why, what is missing>", "citations": ["<doc_id>", ...]}}\n'
+    + _ANSWER_RULES.replace("appear in tool results", "appear in the context")
+).replace("{{", "{").replace("}}", "}")
+
+
 FORCE_FINAL = ("Round limit reached. Using only the tool results above, respond now with the "
                "{\"final\": {...}} object.")
 

@@ -1,0 +1,10 @@
+{
+  "chunks": 30483,
+  "docs": 3530,
+  "embed_model": "gemini-embedding-001",
+  "embed_dim": 768,
+  "chunk_chars": 1200,
+  "chunk_overlap": 200,
+  "vector_db": "ChromaDB 0.5.15",
+  "seconds": 191.7
+}

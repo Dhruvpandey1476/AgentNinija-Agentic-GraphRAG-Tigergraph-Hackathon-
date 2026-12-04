@@ -8,10 +8,11 @@ rows and time), and every TigerGraph call is also written to a timestamped query
 ![Architecture](docs/architecture_r2.svg)
 
 ```bash
-./build.sh corpus.jsonl                                   # parse -> schema -> load -> install queries -> counts
+./build.sh corpus.jsonl                                   # parse -> schema -> load -> queries -> counts -> vector index
 ./run.sh questions_public.jsonl answers_public.jsonl      # answers + trace per question, then metrics.json
 ./run.sh questions_hidden.jsonl answers_hidden.jsonl
 python -m r2.check answers_public.jsonl answers_hidden.jsonl   # verify traces / log / metrics agree
+./run_pipelines.sh questions_public.jsonl                 # RAG vs GraphRAG vs Agentic GraphRAG
 ```
 
 Live judging: `python -m r2.run --ask "Who won the women's omnium at LA 2028?"` prints the answer with a
@@ -37,6 +38,26 @@ is tagged **`round2-submission-v2`**.
 | Latency p50 / p95 | 13.4 s / 37.6 s | 13.2 s / 24.4 s |
 | TigerGraph queries / LLM calls per question | 3.4 / 2.4 | 3.8 / 2.3 |
 | Cost | $0.38 | $0.40 |
+
+**Three pipelines on the 50 public questions** (same LLM `gemini-3.8-flash` and settings, same answer
+prompt rules, same scorer; `outputs/pipelines/comparison.json`, reproduced by `./run_pipelines.sh
+questions_public.jsonl`):
+
+| Pipeline | How it retrieves | Accuracy | Exact | Citations P / R | not_in_corpus correct | Tokens / q | Latency p50 / p95 | LLM calls / TigerGraph queries per q | Cost (50 q) |
+|---|---|---|---|---|---|---|---|---|---|
+| **RAG** | ChromaDB 0.5.15 vector search (gemini-embedding-001, 768-d, 30,483 chunks), top 8 chunks → 1 LLM call | 60.3% | 24 | 73.2% / 66.4% | 4/4 | 4,242 | 4.5 s / 11.7 s | 1 / 0 | $0.19 |
+| **GraphRAG** | fixed TigerGraph retrieval: in-graph BM25 `text_search` + `event_dossier` graph expansion → 1 LLM call | 59.1% | 23 | 74.3% / 61.4% | 4/4 | 4,085 | 7.9 s / 9.6 s | 1 / 5.4 | $0.18 |
+| **Agentic GraphRAG** | the LLM plans its own TigerGraph tool calls in rounds, then zero-token verification (the submitted run) | **96.2%** | **46** | **91.5% / 97.6%** | 4/4 | 8,545 | 13.4 s / 37.6 s | 2.4 / 3.4 | $0.38 |
+
+What the gap is made of:
+- One fixed retrieval, by vectors or by graph text search, can't run a *counting* query ("which nation
+  won the most…"), walk *every edition* of an event, or decide it needs a second hop. Both baselines
+  land around 60%.
+- The agent picks the right installed GSQL query for each question (`medal_table`, `series_events`,
+  `event_dossier`…) and reflects when evidence is missing. That's +36 points for about twice the
+  tokens.
+- All three handle the four not-in-corpus questions honestly, because they share the same evidence
+  policy and status rules.
 
 ---
 
@@ -137,6 +158,8 @@ nationality ≠ entered NOC; "no record of X" ≠ "X did not happen"; `answered`
 | `logs/tigergraph_queries.jsonl` | `r2/tg.py` — every installed-query call: UTC timestamp, call_id, qid, query, endpoint, params, rows, ms |
 | `outputs/graph_counts.json` | `build.sh` — vertex and edge counts by type, read back from TigerGraph |
 | `<answers>.meta.json` | model, temperature, seed, reasoning effort, graph, prices, workers, wall clock for the run |
+| `outputs/pipelines/` | `run_pipelines.sh` — RAG and GraphRAG answer files (same format, with traces) and `comparison.json` for all three pipelines; GraphRAG's TigerGraph calls are in `logs/pipelines/` |
+| `outputs/vector_index.json` | `build.sh` — the ChromaDB index built for RAG (chunks, embedding model, dimensions) |
 | `submission/` | `make_submission.sh` — copies of the deliverables above, verified with `r2.check` |
 | `outputs/archive/`, `logs/archive/` | our earlier Groq submission (answers, metrics, query log), kept for comparison |
 
@@ -208,6 +231,9 @@ r2/run.py                  question runner (resumable, parallel workers, run saf
 r2/metrics.py, score.py    metrics.json; public scorer incl. citation precision/recall
 r2/check.py                pre-submission consistency check (fields, tokens, query log, metrics)
 r2/demo.py, r2/static/     live demo UI
+r2/baselines.py            RAG (ChromaDB) and non-agentic GraphRAG baselines; vector index build
+r2/compare_pipelines.py    3-pipeline comparison -> outputs/pipelines/comparison.json
+run_pipelines.sh           one-command 3-pipeline run on the public questions
 gsql/schema.gsql, gsql/queries.gsql
 make_submission.sh         gathers and verifies the deliverables in submission/
 scripts/experiment.sh      dev: run the public set with another model, outside the submission files

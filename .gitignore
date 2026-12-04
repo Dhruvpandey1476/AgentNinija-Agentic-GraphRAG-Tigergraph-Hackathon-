@@ -31,3 +31,7 @@ logs/exp/
 
 # private presenter notes (kept locally, not published)
 docs/DEMO_SCRIPT.md
+
+# ChromaDB vector index for the RAG baseline (rebuilt by: python -m r2.baselines index)
+outputs/vector/
+outputs/pipelines/*.log
