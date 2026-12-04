@@ -1,0 +1,17 @@
+{
+  "pipeline": "rag",
+  "run_id": "20261205T002229-rag-88b7",
+  "llm_provider": "gemini",
+  "llm_model": "gemini-3.8-flash",
+  "temperature": 0.0,
+  "seed": 7,
+  "reasoning_effort": "low",
+  "workers": 5,
+  "price_input_per_m": 0.75,
+  "price_output_per_m": 3.75,
+  "wall_clock_s": 60.1,
+  "vector_db": "ChromaDB",
+  "embed_model": "gemini-embedding-001",
+  "embed_dim": 768,
+  "top_k": 16
+}

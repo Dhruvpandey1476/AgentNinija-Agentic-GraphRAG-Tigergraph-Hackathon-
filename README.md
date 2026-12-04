@@ -180,7 +180,7 @@ nationality ≠ entered NOC; "no record of X" ≠ "X did not happen"; `answered`
 | `<answers>.meta.json` | model, temperature, seed, reasoning effort, graph, prices, workers, wall clock for the run |
 | `outputs/pipelines/` | `run_pipelines.sh` — RAG and GraphRAG answer files (same format, with traces) and `comparison.json` for all three pipelines; GraphRAG's TigerGraph calls are in `logs/pipelines/` |
 | `outputs/vector_index.json` | `build.sh` — the ChromaDB index built for RAG (chunks, embedding model, dimensions) |
-| `submission/` | `make_submission.sh` — copies of the deliverables above, verified with `r2.check` |
+| `submission/` | `make_submission.sh` — copies of the deliverables above, verified with `r2.check`; `submission/pipelines/` holds the 3-pipeline comparison, the RAG and GraphRAG answer files, and GraphRAG's query log |
 | `outputs/archive/`, `logs/archive/` | our earlier Groq submission (answers, metrics, query log), kept for comparison |
 
 Each TigerGraph trace step carries the same `call_id` and `ts` as its query-log line.
@@ -203,6 +203,10 @@ fresh recomputation.
   when a key hits a per-day quota. `LLM_TOKENS_PER_MINUTE` paces calls under a per-minute limit.
   `RUN_WORKERS` (default 4) answers several questions in parallel, each worker with its own TigerGraph
   client; answers and traces are the same as a one-at-a-time run.
+* RAG baseline: `build.sh` also builds the ChromaDB index (about 3 minutes, about $1 of embeddings).
+  The index always embeds with `gemini-embedding-001` through `GEMINI_API_KEY`, whatever
+  `LLM_PROVIDER` is (`EMBED_MODEL` / `EMBED_DIM` in `.env`). `SKIP_VECTOR_INDEX=1 ./build.sh corpus.jsonl`
+  builds only the graph.
 * Run safety:
   * `r2.run` checks TigerGraph with one installed query before it spends any LLM tokens.
   * If every TigerGraph call for a question fails (for example, the workspace is suspended), or every LLM
