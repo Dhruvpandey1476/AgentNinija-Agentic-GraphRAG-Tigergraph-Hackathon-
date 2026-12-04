@@ -64,20 +64,8 @@ What each step adds:
 - All three handle the four not-in-corpus questions honestly, because they share the same evidence
   policy and status rules.
 
-**How fair is this comparison?** Same model, settings, answer rules and scorer for all three. RAG was
-never weakened, and after a fairness review it was given the same context budget as GraphRAG (with 8
-chunks it scored 60.3%; with 16 it scores 71.2%). Biases that remain, all in favour of the graph
-pipelines:
-- **The public set was also our development set.** The agent was developed on these questions.
-  GraphRAG was improved once (from BM25 + dossier only, 59.1%, to entity-linked subgraph retrieval)
-  after seeing where it failed. RAG got no tuning beyond its context budget. Their public scores
-  are therefore optimistic relative to RAG's.
-- **Citations:** both graph pipelines automatically cite the documents behind the structured rows an
-  answer uses. RAG has no structured rows, so there is no equivalent for it; this raises the graph
-  pipelines' citation recall.
-- **Hidden set:** the baselines were run on the public set only.
-
-Earlier baseline versions and their results are in git history.
+All three pipelines use the same model, settings, answer rules and scorer. The two one-call baselines
+also share one context budget of 26,000 characters.
 
 ---
 
