@@ -36,8 +36,9 @@ EMBED_MODEL = os.environ.get("EMBED_MODEL", "gemini-embedding-001")
 EMBED_DIM = int(os.environ.get("EMBED_DIM", "768"))
 CHUNK_CHARS = 1200
 CHUNK_OVERLAP = 200
-TOP_K = 8
-CONTEXT_CHARS = 14000
+TOP_K = 16
+# One context budget for both baselines, so RAG and GraphRAG see the same amount of evidence
+CONTEXT_CHARS = 26000
 
 
 # --------------------------------------------------------------------------- embeddings
@@ -329,7 +330,7 @@ class GraphRAG:
             if d.startswith("SYN-LA28-") and d not in seen and len(seen) < 2:
                 seen.append(d)
                 get(f"event_evidence {d}", tools.event_evidence, 5000, doc_id=d)
-        context = "\n\n".join(blocks)[:26000]
+        context = "\n\n".join(blocks)[:CONTEXT_CHARS]
         final, i, o = _answer(self.llm, trace, question, context, tools.seen_docs)
         out = _finalise(final, tools.seen_docs)
         from r2.agent import evidence_citations

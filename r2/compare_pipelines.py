@@ -13,7 +13,7 @@ from r2.score import METHOD, score_file
 
 PIPELINES = [
     ("RAG", "outputs/pipelines/answers_public_rag.jsonl",
-     "ChromaDB vector search (gemini-embedding-001, top 8 chunks) -> one LLM call"),
+     "ChromaDB vector search (gemini-embedding-001, top 16 chunks, same 26k-char context budget as GraphRAG) -> one LLM call"),
     ("GraphRAG", "outputs/pipelines/answers_public_graphrag.jsonl",
      "fixed, non-agentic: deterministic entity linking -> linked subgraph from installed GSQL queries + "
      "in-graph BM25 + event_dossier expansion -> one LLM call"),
